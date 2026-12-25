@@ -54,7 +54,16 @@ impl Snapshot {
 
     /// Check every configured name, conservatively across installations and prefixes.
     pub fn activity(&self, game: &Game) -> Activity {
-        if game.images.iter().any(|name| self.names.contains(name)) {
+        self.classify(game.images.iter().any(|name| self.names.contains(name)))
+    }
+
+    /// Check image basenames without opening an installation. Reuse [Self::activity] for a known game.
+    pub fn activity_for_names(&self, names: &[&str]) -> Activity {
+        self.classify(names.iter().any(|name| self.names.contains(&name.to_lowercase())))
+    }
+
+    fn classify(&self, found: bool) -> Activity {
+        if found {
             Activity::Running
         } else if self.problem.is_some() {
             Activity::Unknown

@@ -55,6 +55,11 @@ pub enum Route {
     },
     /// Use the selected prefix and runner through UMU on Linux.
     Umu(Umu),
+    /// Ask a trusted launcher using the caller's exact arguments. No game path is appended.
+    Launcher {
+        /// Absolute path of the launcher program.
+        program: PathBuf,
+    },
     /// Another program owns startup. Observation remains available.
     External,
 }
@@ -113,6 +118,8 @@ pub struct Launch {
     route: Route,
     entry: Entry,
     args: Vec<OsString>,
+    environment: Vec<(String, Option<OsString>)>,
+    directory: Option<PathBuf>,
     #[cfg(windows)]
     raw: Option<OsString>,
     #[cfg(windows)]
@@ -130,10 +137,17 @@ impl Launch {
         Self::new(Target::proton(install, prefix), Route::Umu(runner))
     }
 
+    /// Start a trusted launcher with its own command format. Pass every argument with [Self::arg].
+    /// The caller must bind the launcher's selection to this target. Prelude cannot verify a private protocol.
+    pub fn via(target: Target, program: impl Into<PathBuf>) -> Self {
+        Self::new(target, Route::Launcher { program: program.into() })
+    }
+
     /// Choose a target and a route. The default executable is the starter.
     pub fn new(target: Target, route: Route) -> Self {
         Self {
-            target, route, entry: Entry::Starter, args: Vec::new(),
+            target, route, entry: Entry::Starter,
+            args: Vec::new(), environment: Vec::new(), directory: None,
             #[cfg(windows)]
             raw: None,
             #[cfg(windows)]
@@ -147,9 +161,27 @@ impl Launch {
         self
     }
 
-    /// Append a literal argument for direct Windows or UMU launches.
+    /// Append one literal argument for direct Windows, UMU or a caller-selected launcher.
     pub fn arg(mut self, argument: impl Into<OsString>) -> Self {
         self.args.push(argument.into());
+        self
+    }
+
+    /// Override the game root as the working directory for [Self::via]. Use an absolute directory.
+    pub fn current_dir(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.directory = Some(directory.into());
+        self
+    }
+
+    /// Set a trusted child variable for UMU or [Self::via]. UMU's prefix, build and title use typed fields.
+    pub fn env(mut self, key: impl Into<String>, value: impl Into<OsString>) -> Self {
+        self.environment.push((key.into(), Some(value.into())));
+        self
+    }
+
+    /// Prevent UMU or a caller-selected launcher from inheriting one variable from the parent.
+    pub fn env_remove(mut self, key: impl Into<String>) -> Self {
+        self.environment.push((key.into(), None));
         self
     }
 
@@ -179,6 +211,9 @@ impl Launch {
             Entry::Starter => install.root(),
             Entry::Client => exe.parent().unwrap(),
         };
+        if self.directory.is_some() && !matches!(self.route, Route::Launcher { .. }) {
+            return Err(Unsupported("only a custom launcher can override its working directory"));
+        }
         if self.args.iter().any(|a| a.as_encoded_bytes().contains(&0)) {
             return Err(Invalid(invalid("argument contains a null")));
         }
@@ -194,10 +229,23 @@ impl Launch {
                 crate::windows::command(&exe, cwd, &self.args, self.raw.as_deref())
             }
             Route::Windows => return Err(Unsupported("direct launch needs a native Windows target")),
-            Route::Steam { program, candidate } => {
-                if !(cfg!(windows) && prefix.is_none() || cfg!(target_os = "linux") && prefix.is_some()) {
-                    return Err(Unsupported("Steam needs a matching native Windows or Linux Proton target"));
+            Route::Steam { .. } | Route::Launcher { .. }
+                if !(cfg!(windows) && prefix.is_none() || cfg!(target_os = "linux") && prefix.is_some()) => {
+                return Err(Unsupported("launcher needs a matching native Windows or Linux Proton target"));
+            }
+            Route::Launcher { program } => {
+                if self.entry != Entry::Starter {
+                    return Err(Unsupported("pass the chosen executable through the launcher's own arguments"));
                 }
+                let dir = self.directory.as_deref().unwrap_or(install.root());
+                if !dir.is_absolute() || !dir.is_dir() {
+                    return Err(Invalid(invalid("expected an absolute launcher working directory")));
+                }
+                let mut cmd = trusted_program(program).map_err(Invalid)?;
+                cmd.current_dir(dir).args(&self.args);
+                cmd
+            }
+            Route::Steam { program, candidate } => {
                 if self.entry != Entry::Starter || !self.args.is_empty() {
                     return Err(Unsupported("Steam controls its own entry and launch options"));
                 }
@@ -221,6 +269,7 @@ impl Launch {
                 cmd
             }
         };
+        self.apply_environment(&mut command)?;
         install.validate().map_err(Invalid)?;
         if let Some(prefix) = prefix {
             if &Prefix::open(prefix.root()).map_err(Invalid)? != prefix {
@@ -230,6 +279,28 @@ impl Launch {
         }
         command.stdin(std::process::Stdio::null());
         Ok(command)
+    }
+
+    fn apply_environment(&self, command: &mut Command) -> Result<(), LaunchError> {
+        // Windows treats keys case-insensitively. Apply changes in caller order on both platforms.
+        for (key, value) in &self.environment {
+            match self.route {
+                Route::Umu(_) if matches!(key.as_str(), "WINEPREFIX" | "PROTONPATH" | "GAMEID" | "STORE") => {
+                    return Err(LaunchError::Invalid(invalid("use the selected prefix and UMU fields")));
+                }
+                Route::Umu(_) | Route::Launcher { .. } => {}
+                _ => return Err(LaunchError::Unsupported("child variables require UMU or a custom launcher")),
+            }
+            if key.is_empty() || key.contains(['=', '\0'])
+                || value.as_ref().is_some_and(|s| s.as_encoded_bytes().contains(&0)) {
+                return Err(LaunchError::Invalid(invalid("invalid child environment variable")));
+            }
+            match value {
+                Some(value) => command.env(key, value),
+                None => command.env_remove(key),
+            };
+        }
+        Ok(())
     }
 
     /// Check game activity before accessing the installation, revalidate and dispatch.

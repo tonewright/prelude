@@ -10,10 +10,13 @@ fn active_and_unknown_are_distinct_from_idle() {
     let game = Game::new("Start.exe", "bin/CLIENT.exe").unwrap().with_image("Other.exe").unwrap();
     let list = Snapshot::from_names(["client.EXE"]);
     assert_eq!(list.activity(&game), Activity::Running);
+    assert_eq!(list.activity_for_names(&["Start.exe", "CLIENT.exe"]), Activity::Running);
+    assert_eq!(list.activity_for_names(&["Start.exe"]), Activity::Idle);
     assert_eq!(Snapshot::from_names(["other.exe"]).activity(&game), Activity::Running);
     assert_eq!(Snapshot::from_names(["unrelated.exe"]).activity(&game), Activity::Idle);
     let failed = Snapshot::failed(io::Error::other("offline"));
     assert_eq!(failed.activity(&game), Activity::Unknown);
+    assert_eq!(failed.activity_for_names(&["client.exe"]), Activity::Unknown);
     assert!(failed.problem().is_some());
 }
 

@@ -11,3 +11,5 @@
 - Track a direct Windows client by handle. Keep ambiguous wrapper handoffs unresolved.
 - Continue discovery past unrelated files. Handle non-UTF-8 Linux process names and truncated command lines.
 - Add a read-only `--check` mode and interactive process observation to the play example.
+- Add `Launch::via` and an independent launcher example. Pass child variables to UMU or a custom launcher.
+- Resolve the selected prefix user's local data and check a list of process names without accessing a game folder.

@@ -119,12 +119,21 @@ impl Prefix {
 
     /// Existing roaming data folder for an explicitly selected prefix user.
     pub fn roaming(&self, user: &str) -> io::Result<PathBuf> {
+        self.app_data(user, "Roaming")
+    }
+
+    /// Existing local data folder for the selected guest user, in the same prefix as [Self::roaming].
+    pub fn local(&self, user: &str) -> io::Result<PathBuf> {
+        self.app_data(user, "Local")
+    }
+
+    fn app_data(&self, user: &str, kind: &str) -> io::Result<PathBuf> {
         if !component(user) {
             return Err(invalid("invalid prefix user name"));
         }
-        let path = self.host(&GuestPath::parse(&format!(r"C:\users\{user}\AppData\Roaming"))?)?;
+        let path = self.host(&GuestPath::parse(&format!(r"C:\users\{user}\AppData\{kind}"))?)?;
         if !path.is_dir() {
-            return Err(invalid("roaming data path is not a directory"));
+            return Err(invalid("application data path is not a directory"));
         }
         Ok(path)
     }

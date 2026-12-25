@@ -28,6 +28,8 @@ observable without inventing a launch command. A caller can use `Snapshot` on it
 `Candidate::launch` binds a Steam manifest to a native Windows target or its default Proton prefix.
 `Launch::new` accepts a separate `Target` and `Route` when the caller already stores those choices.
 Prelude refuses mismatches during preparation. An external route supports observation only.
+For an independent program with a documented command format, use [a launcher adapter](INTEGRATIONS.md).
+The adapter is responsible for connecting the program's arguments to the selected target.
 
 Call `prepare` to examine the command. It performs file and route validation. Spawning that command
 yourself bypasses the activity checks, session tracking and consent handling in `start`.

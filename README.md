@@ -15,6 +15,19 @@ natively and the game runs through Proton.
 You supply the game catalog and the UI. Prelude installs nothing and runs no service. It uses only the Rust
 standard library on Linux, plus `windows-sys` and `serde_json` on Windows.
 
+## Add a launcher
+
+Run the [integration example](examples/integration.rs) on Windows or Linux. It creates a disposable game
+folder, sends a request to a stand-in launcher and shows the result. It needs no game, Steam or Proton.
+
+```sh
+cargo run --locked --example integration
+```
+
+The example's `request` function is the adapter. Replace its arguments with your launcher's own interface.
+The [integration guide](docs/INTEGRATIONS.md) covers custom commands, runner options and launchers that
+already own startup.
+
 ## Try it without starting a game
 
 From this checkout with Rust 1.95, run the [discovery example](examples/discover.rs). Replace `Game.exe`

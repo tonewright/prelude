@@ -32,6 +32,11 @@ fn most_specific_mapping_round_trips_without_z_or_a_default_user() {
     assert_eq!(env.host(&guest).unwrap(), file);
     let roaming = env.roaming("Guest Name").unwrap();
     assert_eq!(env.guest(roaming).unwrap().as_str(), r"C:\users\Guest Name\AppData\Roaming");
+    assert!(env.local("Guest Name").is_err());
+    let local = env.root().join("drive_c/users/Guest Name/AppData/Local");
+    fs::create_dir(&local).unwrap();
+    assert_eq!(env.local("Guest Name").unwrap(), local);
+    assert!(env.local("../Guest Name").is_err());
     assert!(env.guest(dir.0.parent().unwrap()).is_err());
     assert!(env.host(&GuestPath::parse("Z:/").unwrap()).is_err());
 }
@@ -148,4 +153,56 @@ fn shared_image_names_cannot_confirm_the_client_handoff() {
     assert!(session.wait_dispatcher().unwrap().success());
     assert_eq!(session.observe(&Snapshot::from_names(["Play 39.exe"])), Activity::Running);
     assert_eq!(session.observe(&Snapshot::from_names(["Other.exe"])), Activity::Unknown);
+}
+
+#[test]
+fn a_launcher_gets_only_its_own_arguments_and_child_variables() {
+    let dir = Folder::new();
+    let game = Game::single("My Game 981.exe").unwrap();
+    dir.file("My Game 981.exe", "");
+    let env = prefix(&dir, "My Prefix");
+    let target = Target::proton(game.at(&dir.0).unwrap(), env.clone());
+    let manager = script(&dir, "Own Launcher", r#"printf "%s\n" "$PWD" "$Demo_Profile" "${DEMO_PROFILE-unset}" "$@" > "$0.args""#);
+    let prior = std::env::var_os("Demo_Profile");
+    let outside = Folder::new();
+    let launch = Launch::via(target, manager)
+        .current_dir(&outside.0)
+        .env("Demo_Profile", "A B").env_remove("DEMO_PROFILE")
+        .arg("--profile").arg("$(false)");
+    assert!(matches!(launch.clone().current_dir("relative").prepare(), Err(LaunchError::Invalid(_))));
+    assert!(matches!(launch.clone().current_dir(dir.0.join("missing")).prepare(), Err(LaunchError::Invalid(_))));
+    let mut session = launch.start().unwrap();
+    assert!(session.wait_dispatcher().unwrap().success());
+    assert_eq!(std::env::var_os("Demo_Profile"), prior);
+    assert_eq!(fs::read_to_string(dir.0.join("Own Launcher.args")).unwrap(),
+        format!("{}\nA B\nunset\n--profile\n$(false)\n", outside.0.display()));
+    assert_eq!(session.terminate_client().unwrap_err().kind(), std::io::ErrorKind::Unsupported);
+    let empty = Snapshot::from_names(["Other.exe"]);
+    assert_eq!(session.observe(&empty), Activity::Unknown);
+    assert_eq!(session.observe(&Snapshot::from_names(["My Game 981.exe"])), Activity::Running);
+    assert_eq!(session.observe(&empty), Activity::Idle);
+    fs::remove_file(env.root().join("dosdevices/y:")).unwrap();
+    assert!(matches!(launch.start(), Err(LaunchError::Invalid(_))));
+}
+
+#[test]
+fn runner_options_cannot_replace_the_selected_umu_environment() {
+    let dir = Folder::new();
+    let candidate = dir.steam(95);
+    let env = prefix(&dir, "steamapps/compatdata/95/pfx");
+    dir.file("Custom build/proton", "");
+    let program = script(&dir, "umu-run", r#"printf "%s" "$DEMO_OPTION" > "$0.args""#);
+    let runner = Umu::new(&program, dir.0.join("Custom build"));
+    let request = Launch::umu(candidate.install().clone(), env, runner);
+    for key in ["WINEPREFIX", "PROTONPATH", "GAMEID", "STORE", "", "key=value", "bad\0key"] {
+        assert!(matches!(request.clone().env(key, "override").prepare(), Err(LaunchError::Invalid(_))));
+        assert!(matches!(request.clone().env_remove(key).prepare(), Err(LaunchError::Invalid(_))));
+    }
+    assert!(matches!(request.clone().env("NAME", "bad\0value").prepare(), Err(LaunchError::Invalid(_))));
+    assert!(matches!(request.clone().current_dir(&dir.0).prepare(), Err(LaunchError::Unsupported(_))));
+    let steam = candidate.launch(&program).unwrap().env("NAME", "value");
+    assert!(matches!(steam.prepare(), Err(LaunchError::Unsupported(_))));
+    let mut launched = request.env("DEMO_OPTION", "literal text").start().unwrap();
+    assert!(launched.wait_dispatcher().unwrap().success());
+    assert_eq!(fs::read_to_string(dir.0.join("umu-run.args")).unwrap(), "literal text");
 }

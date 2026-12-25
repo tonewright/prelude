@@ -36,13 +36,14 @@ outside the manifest. Use an external route if the client and caller do not shar
 
 `Prefix::open` reads an existing prefix. `dosdevices/c:` must resolve to `drive_c`. Host-to-guest conversion
 takes the most specific mapped directory and the lowest drive letter on ties. Both directions require
-existing paths and exact host case. `Prefix::roaming` requires the guest user explicitly. Neither `Z:`
+existing paths and exact host case. `Prefix::roaming` and `Prefix::local` require the guest user explicitly. Neither `Z:`
 nor any user name is assumed. Reopen the prefix after changing mappings.
 
 For a non-Steam title supply an absolute [UMU](https://github.com/Open-Wine-Components/umu-launcher)
 program, a distribution containing `proton` and a prefix. Prelude passes the host executable path and
 individual arguments, sets `WINEPREFIX` and `PROTONPATH`, and sets or clears `GAMEID` and `STORE`.
 The selected launcher controls runtime downloads and any changes it makes to the prefix.
+See [integrations](INTEGRATIONS.md) for per-launch settings or independent launcher commands.
 
 Linux observation checks visible same-owner entries under `/proc`. It reads `comm` and the executable
 name in the first argument, plus the guest argument for `wine`, `wine64` and their preloaders. It skips

@@ -6,6 +6,7 @@
 | --- | --- |
 | [Readme](README.md) | Read-only discovery, startup and watching a session |
 | [Boundaries](docs/BOUNDARIES.md) | Installation, environment, route and session ownership |
+| [Integrations](docs/INTEGRATIONS.md) | Launch from an existing manager or add a new launcher command |
 | [Compatibility](docs/COMPATIBILITY.md) | Platform contracts and acceptance checks |
 | [Cost](docs/COST.md) | Measuring discovery and observation |
 | [Security](SECURITY.md) | Trusted input and reporting |
@@ -22,6 +23,9 @@
   releases to publisher updates. External managers can own startup without an adapter.
 - Use installed Steam and UMU runners. Prelude does not maintain a private Proton invocation or install
   toolchains. See [platform coverage](docs/COMPATIBILITY.md).
+- Give independent launchers a checked program and literal arguments. A launcher-specific adapter can
+  live in the consumer without a plugin ABI, new dependency or release of Prelude. Keep observation
+  separate so inspecting an externally managed game cannot start a second copy.
 - Use a direct Windows client handle to track its lifetime. A process scan can miss a short-lived client.
   A wrapper's handle or a shared basename cannot identify its child, so an unresolved handoff stays
   unknown. See [lifecycle](docs/BOUNDARIES.md).

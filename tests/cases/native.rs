@@ -112,3 +112,17 @@ fn direct_stop_targets_only_the_owned_child() {
     assert_eq!(empty, Activity::Running);
     assert!(matches!(busy, Err(LaunchError::Busy)));
 }
+
+#[test]
+fn launcher_environment_keeps_windows_case_insensitive_edit_order() {
+    use prelude_launch::Target;
+    let dir = Folder::new();
+    let target = Target::windows(dir.steam(34).install().clone());
+    let launch = Launch::via(target, dir.file("Manager.exe", ""));
+    let removed = launch.clone().env("Demo_Profile", "one").env_remove("DEMO_PROFILE").prepare().unwrap();
+    assert_eq!(removed.get_envs().count(), 1);
+    assert_eq!(removed.get_envs().next().unwrap().1, None);
+    let set = launch.env_remove("Demo_Profile").env("DEMO_PROFILE", "two").prepare().unwrap();
+    assert_eq!(set.get_envs().count(), 1);
+    assert_eq!(set.get_envs().next().unwrap().1, Some(std::ffi::OsStr::new("two")));
+}

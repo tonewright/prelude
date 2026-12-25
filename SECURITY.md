@@ -11,6 +11,11 @@ Use individual arguments for untrusted text and apply the receiving program's ow
 Reserve raw Windows tails for trusted input. Avoid secrets in command lines and diagnostics.
 Prelude never passes a shell command string to a command interpreter.
 
+A custom launcher adapter controls the executable, working directory, arguments and child environment.
+Keep that code in the trusted application. Never accept arbitrary program paths, arguments or environment
+maps from store metadata, remote messages or untrusted profiles. Validate the selected game association.
+Do not log a prepared command. Its debug output may include arguments and environment values.
+
 Process names are observations in the caller's visible namespace. An idle observation cannot authorize a
 file change on its own. Serialize sensitive operations in the caller and handle incomplete visibility
 explicitly. Never treat a dispatch error with an unconfirmed outcome as permission to retry automatically.

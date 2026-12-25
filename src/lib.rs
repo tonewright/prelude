@@ -22,6 +22,10 @@
 #[doc = include_str!("../README.md")]
 struct Readme;
 
+#[cfg(doctest)]
+#[doc = include_str!("../docs/INTEGRATIONS.md")]
+struct Integrations;
+
 mod game;
 mod launch;
 #[cfg(target_os = "linux")]

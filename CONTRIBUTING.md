@@ -10,6 +10,7 @@ No game, launcher account or graphics device is needed.
 python tools/checks.py
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+cargo run --locked --example integration
 cargo doc --locked --no-deps
 cargo bench --locked --bench survey --no-run
 cargo package --locked
