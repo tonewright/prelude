@@ -1,0 +1,183 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use crate::{Prefix, invalid};
+
+/// An executable in a game's installation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Entry {
+    /// The publisher's normal entry point, started in the installation root.
+    #[default]
+    Starter,
+    /// The client itself, started in its own directory.
+    Client,
+}
+
+/// The two relative executable paths and process names used to recognize a game.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Game {
+    starter: PathBuf,
+    client: PathBuf,
+    pub(crate) images: Vec<String>,
+}
+
+impl Game {
+    /// Accept either separator. Pass the same path twice when there is no wrapper.
+    pub fn new(starter: &str, client: &str) -> io::Result<Self> {
+        let starter = executable(starter)?;
+        let client = executable(client)?;
+        let mut images = vec![];
+        for path in [&client, &starter] {
+            let name = path.file_name().unwrap().to_str().unwrap().to_lowercase();
+            if !images.contains(&name) {
+                images.push(name);
+            }
+        }
+        Ok(Self { starter, client, images })
+    }
+
+    pub(crate) fn client_name(&self) -> &str {
+        &self.images[0]
+    }
+
+    /// Also consider the installation in use while this executable name is running.
+    pub fn with_image(mut self, name: &str) -> io::Result<Self> {
+        if executable(name)?.components().count() != 1 {
+            return Err(invalid("an image must be a file name"));
+        }
+        let name = name.to_lowercase();
+        if !self.images.contains(&name) {
+            self.images.push(name);
+        }
+        Ok(self)
+    }
+
+    /// The path under the installation root.
+    pub fn path(&self, entry: Entry) -> &Path {
+        match entry {
+            Entry::Starter => &self.starter,
+            Entry::Client => &self.client,
+        }
+    }
+
+    /// Validate both executables in this exact folder, rejecting links that lead outside it.
+    pub fn at(&self, root: impl AsRef<Path>) -> io::Result<Install> {
+        let root = root.as_ref().canonicalize()?;
+        let install = Install { root, game: self.clone() };
+        install.validate()?;
+        Ok(install)
+    }
+
+    /// Try the given folder, then its immediate children. Refuse an ambiguous choice.
+    pub fn locate(&self, folder: impl AsRef<Path>) -> io::Result<Install> {
+        let folder = folder.as_ref();
+        match self.at(folder) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            other => return other,
+        }
+        let mut found = None;
+        for entry in folder.read_dir()? {
+            let entry = entry?;
+            if !entry.file_type()?.is_dir() {
+                continue;
+            }
+            match self.at(entry.path()) {
+                Ok(install) => {
+                    if found.replace(install).is_some() {
+                        return Err(invalid("multiple installations found, select one folder"));
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        found.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no matching installation"))
+    }
+}
+
+pub(crate) fn component(s: &str) -> bool {
+    if s.is_empty() || s.ends_with(['.', ' ']) || s.chars().any(|c| c.is_control() || r#"<>:"/\|?*"#.contains(c)) {
+        return false;
+    }
+    let stem = s.split('.').next().unwrap().trim_end().to_ascii_uppercase();
+    if matches!(stem.as_str(), "AUX" | "NUL" | "PRN" | "CON" | "CONIN$" | "CONOUT$") {
+        return false;
+    }
+    let port = stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT"));
+    !matches!(port, Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
+}
+
+fn executable(s: &str) -> io::Result<PathBuf> {
+    let path = PathBuf::from(s.replace('\\', "/"));
+    if !s.split(['/', '\\']).all(component) || !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) {
+        return Err(invalid("expected a relative Windows .exe path with normal components"));
+    }
+    Ok(path)
+}
+
+/// A validated host folder. The same files may be used in several environments.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Install {
+    root: PathBuf,
+    game: Game,
+}
+
+impl Install {
+    /// Canonical host directory.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Game used to validate this installation.
+    pub fn game(&self) -> &Game {
+        &self.game
+    }
+
+    /// Absolute host path of an entry point.
+    pub fn executable(&self, entry: Entry) -> PathBuf {
+        self.root.join(self.game.path(entry))
+    }
+
+    /// Check the current files again before use.
+    pub fn validate(&self) -> io::Result<()> {
+        for entry in [Entry::Starter, Entry::Client] {
+            let path = self.executable(entry).canonicalize()?;
+            if !path.starts_with(&self.root) || !path.metadata()?.is_file() {
+                return Err(invalid("executable is not a file inside the installation"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A selected installation and its execution environment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Target {
+    install: Install,
+    prefix: Option<Prefix>,
+}
+
+impl Target {
+    /// A native Windows installation.
+    pub fn windows(install: Install) -> Self {
+        Self { install, prefix: None }
+    }
+
+    /// An installation seen through an existing Proton prefix.
+    pub fn proton(install: Install, prefix: Prefix) -> Self {
+        Self { install, prefix: Some(prefix) }
+    }
+
+    /// Files shared by every route to this installation.
+    pub fn install(&self) -> &Install {
+        &self.install
+    }
+
+    /// The selected prefix, absent on native Windows.
+    pub fn prefix(&self) -> Option<&Prefix> {
+        self.prefix.as_ref()
+    }
+}
