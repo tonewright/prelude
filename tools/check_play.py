@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2026 stringwright
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Exercise the README's Linux launch check without a real prefix or runner."""
+
+from pathlib import Path
+import shlex
+import subprocess
+from tempfile import TemporaryDirectory
+
+root = Path(__file__).resolve().parents[1]
+readme = (root / "README.md").read_text(encoding="utf-8").replace("\\\n", " ")
+command = "cargo run --locked --example play -- --check "
+lines = [line for line in readme.splitlines() if line.startswith(command)]
+if len(lines) != 1:
+    raise SystemExit("Expected one read-only play command in the README")
+
+with TemporaryDirectory(prefix="prelude example ") as folder:
+    home = Path(folder)
+    game = home / "Games/Example"
+    runner = home / ".local/bin/umu-run"
+    prefix = home / "Prefixes/Example"
+    for path in [game / "Start.exe", game / "Bin/Client.exe", runner, home / "Proton/proton"]:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    (prefix / "drive_c").mkdir(parents=True)
+    (prefix / "dosdevices").mkdir()
+    (prefix / "dosdevices/c:").symlink_to("../drive_c")
+    (prefix / "dosdevices/g:").symlink_to(game)
+
+    args = [arg.replace("$HOME", folder) for arg in shlex.split(lines[0])]
+    output = subprocess.check_output(args, cwd=root, text=True)
+    if str(runner) not in output or str(game / "Start.exe") not in output:
+        raise SystemExit("The README command did not select the expected runner and game")
+    print("README launch check passed")

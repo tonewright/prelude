@@ -18,6 +18,12 @@ fn measure<T>(label: &str, count: u32, mut operation: impl FnMut() -> T) {
     println!("{label:36} {:?} per call ({count} iterations)", start.elapsed() / count);
 }
 
+fn capture() -> Snapshot {
+    let list = Snapshot::capture();
+    assert!(list.problem().is_none(), "{:?}", list.problem());
+    list
+}
+
 fn main() -> std::io::Result<()> {
     let root = std::env::temp_dir().join(format!("prelude-bench-{}", std::process::id()));
     fs::create_dir(&root)?;
@@ -31,13 +37,32 @@ fn main() -> std::io::Result<()> {
     let game = Game::new("App.exe", "App.exe")?;
     let all = Steam::roots([&root]);
     let one = all.clone().with_app(NonZeroU32::new(256).unwrap());
-    assert_eq!(all.discover(&game).games().len(), 1);
-    assert_eq!(one.discover(&game).games().len(), 1);
+    let check = || {
+        for source in [&all, &one] {
+            let survey = source.discover(&game);
+            assert!(survey.problems().is_empty(), "{:?}", survey.problems());
+            assert_eq!(survey.games().len(), 1);
+            assert_eq!(survey.games()[0].app_id().get(), 256);
+        }
+    };
+    check();
     let list = Snapshot::from_names((0..500).map(|id| format!("Task{id}.exe")));
     let n = if cfg!(debug_assertions) { 1 } else { 20 };
     measure("idle check over 500 names", 50000 * n, || list.activity(black_box(&game)));
-    measure("native process snapshot", n * 5, Snapshot::capture);
+    measure("native process snapshot", n * 5, capture);
     measure("Steam with an app ID", n * 10, || one.discover(&game));
     measure("Steam over 256 manifests", n, || all.discover(&game));
+
+    let mut ids = String::new();
+    for id in 1..=256 {
+        fs::create_dir_all(apps.join(format!("common/Title{id}")))?;
+        ids.push_str(&format!(r#""{id}" "1" "#));
+    }
+    let path = root.display().to_string().replace('\\', "\\\\").replace('"', "\\\"");
+    let libraries = format!(r#""libraryfolders" {{ "0" {{ "path" "{path}" "apps" {{ {ids} }} }} }}"#);
+    fs::write(apps.join("libraryfolders.vdf"), libraries)?;
+    check();
+    measure("Steam ID with libraryfolders.vdf", n * 10, || one.discover(&game));
+    measure("Steam over 256 installed folders", n, || all.discover(&game));
     fs::remove_dir_all(root)
 }

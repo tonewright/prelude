@@ -7,3 +7,7 @@
 - Discover installations from manual selections, Steam libraries and Windows launcher records.
 - Choose Windows direct, Steam, UMU or external startup. Resolve existing Proton drive mappings.
 - Recheck files before launch and observe the handoff from launcher to client.
+- Add `Game::single`, `Launch::windows`, `Launch::umu` and `Candidate::library`. Existing constructors still work.
+- Track a direct Windows client by handle. Keep ambiguous wrapper handoffs unresolved.
+- Continue discovery past unrelated files. Handle non-UTF-8 Linux process names and truncated command lines.
+- Add a read-only `--check` mode and interactive process observation to the play example.

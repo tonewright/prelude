@@ -34,6 +34,8 @@ for folder in ("src", "tests", "examples", "benches"):
         check(path, re.match(r"// SPDX-FileCopyrightText: \d{4} stringwright\n"
                              r"// SPDX-License-Identifier: GPL-3.0-or-later\n", text), "missing SPDX header")
         check(path, path.stem not in {"common", "util", "helpers", "misc"}, "choose a subject name")
+        if folder == "src" and path.stem not in {"linux", "windows", "shell"}:
+            check(path, "std::os::" not in text and "windows_sys::" not in text, "move OS calls to a platform module")
         if path.name not in {"windows.rs", "shell.rs"}:
             check(path, not re.search(r"\bunsafe\s*\{|allow\(unsafe_code\)", text), "unexpected unsafe code")
 

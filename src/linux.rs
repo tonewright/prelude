@@ -1,0 +1,130 @@
+// SPDX-FileCopyrightText: 2026 stringwright
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::io::{self, Read};
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+use crate::{Snapshot, malformed};
+
+pub(crate) fn collect(snapshot: &mut Snapshot) -> io::Result<()> {
+    let owner = std::fs::metadata("/proc/self")?.uid();
+    let mut args = Vec::with_capacity(512);
+    let mut name = Vec::with_capacity(32);
+    let mut process = |snapshot: &mut Snapshot, dir: &Path| -> io::Result<()> {
+        if dir.metadata()?.uid() != owner {
+            return Ok(());
+        }
+        // A guest can rename its main thread. A zombie can retain comm after losing its arguments.
+        let mut input = std::fs::File::open(dir.join("cmdline"))?;
+        let image = add_image(snapshot, &mut input, &mut args);
+        if matches!(image, Ok(false)) {
+            return Ok(());
+        }
+        name.clear();
+        std::fs::File::open(dir.join("comm"))?.take(256).read_to_end(&mut name)?;
+        let comm = name.strip_suffix(b"\n").unwrap_or(&name);
+        if let Ok(text) = std::str::from_utf8(comm) {
+            snapshot.add(text);
+        }
+        image.map(|_| ())
+    };
+    let mut result = Ok(());
+    for entry in std::fs::read_dir("/proc")? {
+        let entry = entry?;
+        if !entry.file_name().as_encoded_bytes().iter().all(u8::is_ascii_digit) {
+            continue;
+        }
+        if let Err(e) = process(snapshot, &entry.path())
+            && e.kind() != io::ErrorKind::NotFound && e.raw_os_error() != Some(3) {
+            result = Err(e);
+        }
+    }
+    result
+}
+
+fn add_image(snapshot: &mut Snapshot, mut input: impl Read, arg: &mut Vec<u8>) -> io::Result<bool> {
+    let mut loader = false;
+    let mut block = [0; 512];
+    let mut remaining: usize = 32768;
+    arg.clear();
+    loop {
+        if remaining == 0 {
+            return Err(malformed("process image exceeds the command line limit"));
+        }
+        let count = input.read(&mut block[..remaining.min(512)])?;
+        if count == 0 {
+            if !arg.is_empty() {
+                record(snapshot, arg);
+            }
+            return Ok(loader || !arg.is_empty());
+        }
+        remaining -= count;
+        for part in block[..count].split_inclusive(|&byte| byte == 0) {
+            let Some(bytes) = part.strip_suffix(&[0]) else {
+                arg.extend_from_slice(part);
+                continue;
+            };
+            arg.extend_from_slice(bytes);
+            if loader || !is_wine(basename(arg)) {
+                record(snapshot, arg);
+                return Ok(true);
+            }
+            loader = true;
+            arg.clear();
+        }
+    }
+}
+
+fn basename(arg: &[u8]) -> &[u8] {
+    arg.rsplit(|c| matches!(c, b'/' | b'\\')).next().unwrap()
+}
+
+fn is_wine(name: &[u8]) -> bool {
+    ["wine", "wine64", "wine-preloader", "wine64-preloader"].iter()
+        .any(|loader| name.eq_ignore_ascii_case(loader.as_bytes()))
+}
+
+fn record(snapshot: &mut Snapshot, arg: &[u8]) {
+    let name = basename(arg);
+    if name.len() >= 4 && name[name.len() - 4..].eq_ignore_ascii_case(b".exe")
+        && let Ok(text) = std::str::from_utf8(name) {
+        snapshot.add(text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Activity, Game};
+
+    #[test]
+    fn wine_name_and_guest_path_match_but_unrelated_arguments_do_not() {
+        let mut snapshot = Snapshot::from_names(["wine64"]);
+        let game = Game::new("Wrap.exe", "bin/ShippingClient.exe").unwrap();
+        let mut arg = Vec::new();
+        for args in [b"editor\xff\0Wrap.exe\0".as_slice(), b"wineglass\0Wrap.exe\0"] {
+            assert!(add_image(&mut snapshot, args, &mut arg).unwrap());
+        }
+        assert_eq!(snapshot.activity(&game), Activity::Idle);
+        let args = b"/bin/wine64\0C:\\Bin\\SHIPPINGCLIENT.EXE\0";
+        add_image(&mut snapshot, &args[..], &mut arg).unwrap();
+        assert_eq!(snapshot.activity(&game), Activity::Running);
+    }
+
+    #[test]
+    fn only_a_truncated_image_makes_the_scan_incomplete() {
+        let mut snapshot = Snapshot::from_names(["other"]);
+        let mut arg = Vec::new();
+        let mut long = b"wine\0".to_vec();
+        long.resize(32768, b'a');
+        assert!(add_image(&mut snapshot, &long[..], &mut arg).is_err());
+        long.splice(510..510, *b"/Title.exe\0");
+        let mut input = long.as_slice();
+        assert!(add_image(&mut snapshot, &mut input, &mut arg).unwrap());
+        assert!(input.len() > 30000);
+        let game = Game::new("Title.exe", "Title.exe").unwrap();
+        assert_eq!(snapshot.activity(&game), Activity::Running);
+        assert!(!add_image(&mut snapshot, io::empty(), &mut arg).unwrap());
+    }
+}

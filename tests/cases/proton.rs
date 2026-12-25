@@ -59,6 +59,8 @@ fn steam_dispatch_uses_the_manifest_and_rechecks_it() {
     assert_eq!(session.terminate_client().unwrap_err().kind(), std::io::ErrorKind::Unsupported);
     assert!(session.wait_dispatcher().unwrap().success());
     assert_eq!(fs::read_to_string(dir.0.join("fake steam.args")).unwrap(), "-applaunch\n47\n");
+    assert_eq!(session.observe(&Snapshot::from_names(["Test Prelude.exe"])), Activity::Running);
+    assert_eq!(session.observe(&Snapshot::from_names(["Other.exe"])), Activity::Idle);
     dir.file("steamapps/appmanifest_47.acf", r#""AppState" { "appid" "47" "installdir" "Moved" }"#);
     assert!(matches!(request.prepare(), Err(LaunchError::Invalid(_))));
 }
@@ -72,12 +74,12 @@ fn umu_preserves_arguments_and_does_not_confuse_dispatcher_exit_with_game_exit()
     let executable = dir.file(&format!("Bin/{client}"), "");
     let game = Game::new(starter, &format!("Bin/{client}")).unwrap();
     let env = prefix(&dir, "User Prefix");
-    let target = Target::proton(game.at(&dir.0).unwrap(), env.clone());
+    let install = game.at(&dir.0).unwrap();
     dir.file("Custom build/proton", "");
     let distribution = dir.0.join("Custom build");
     let script = script(&dir, "test umu", r#"printf "%s\n" "$WINEPREFIX" "$PROTONPATH" "$GAMEID" "$STORE" "$PWD" "$@" > "$0.args""#);
-    let route = Route::Umu(Umu::new(script, &distribution).game_id("umu-demo").store("example"));
-    let request = Launch::new(target, route).entry(Entry::Client).arg("two words").arg("$(false)");
+    let runner = Umu::new(script, &distribution).game_id("umu-demo").store("example");
+    let request = Launch::umu(install, env.clone(), runner).entry(Entry::Client).arg("two words").arg("$(false)");
     let mut session = request.start().unwrap();
     assert!(session.wait_dispatcher().unwrap().success());
     let args = fs::read_to_string(dir.0.join("test umu.args")).unwrap();
@@ -130,5 +132,20 @@ fn a_failed_dispatch_does_not_confirm_idle() {
     let req = candidate.launch(script(&dir, "steam", "exit 7")).unwrap();
     let mut session = req.start().unwrap();
     assert_eq!(session.wait_dispatcher().unwrap().code(), Some(7));
+    assert_eq!(session.observe(&Snapshot::from_names(["Other.exe"])), Activity::Unknown);
+}
+
+#[test]
+fn shared_image_names_cannot_confirm_the_client_handoff() {
+    let dir = Folder::new();
+    dir.file("Play 39.exe", "");
+    dir.file("bin/play 39.EXE", "");
+    dir.file("runner/proton", "");
+    let game = Game::new("Play 39.exe", "bin/play 39.EXE").unwrap().with_image("Other39.exe").unwrap();
+    let target = Target::proton(game.at(&dir.0).unwrap(), prefix(&dir, "pfx"));
+    let umu = Umu::new(script(&dir, "umu", "exit 0"), dir.0.join("runner"));
+    let mut session = Launch::new(target, Route::Umu(umu)).start().unwrap();
+    assert!(session.wait_dispatcher().unwrap().success());
+    assert_eq!(session.observe(&Snapshot::from_names(["Play 39.exe"])), Activity::Running);
     assert_eq!(session.observe(&Snapshot::from_names(["Other.exe"])), Activity::Unknown);
 }

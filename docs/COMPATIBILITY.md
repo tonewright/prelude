@@ -15,7 +15,8 @@ allows the shell to present normal OS consent after that error. The shell uses t
 returning a usable process identity. Reconcile before trying again. The shell path has no forced stop.
 
 The Windows tests start copies of a test program, inspect the Tool Help process list, stop a direct child
-and wait on a normal shell launch. They exercise quoting, JSON records and Steam arguments. The ignored
+and wait on a normal shell launch. They check a nested client's working directory, literal arguments,
+the child environment, process handles, JSON records and Steam arguments. The ignored
 test is the helper invoked by the parent tests.
 
 ## Steam
@@ -43,9 +44,11 @@ program, a distribution containing `proton` and a prefix. Prelude passes the hos
 individual arguments, sets `WINEPREFIX` and `PROTONPATH`, and sets or clears `GAMEID` and `STORE`.
 The selected launcher controls runtime downloads and any changes it makes to the prefix.
 
-Linux observation checks visible same-owner entries under `/proc`, using `comm`, the first argument
-and the guest argument for Wine loaders. It skips empty command lines and reads at most 32 KiB of each.
-Restricted process views, custom launchers, changed names and hidden clients can prevent detection.
+Linux observation checks visible same-owner entries under `/proc`. It reads `comm` and the executable
+name in the first argument, plus the guest argument for `wine`, `wine64` and their preloaders. It skips
+empty command lines. A non-UTF-8 name cannot match the configured Unicode image names. A required
+argument cut off at 32 KiB makes the scan incomplete. Restricted process views, custom launchers,
+changed names and hidden clients can prevent detection.
 
 Ubuntu tests run native Rust under WSL. They create real symlinks, simulate Steam and UMU with argument
 recorders, and observe a live Linux process with a Windows-style image path. They do not run Wine or a game.

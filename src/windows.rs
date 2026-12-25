@@ -3,19 +3,47 @@
 
 #![allow(unsafe_code)]
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::windows::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::ptr::null_mut;
 
-use windows_sys::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, ERROR_SUCCESS, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_ELEVATION_REQUIRED, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, ERROR_SUCCESS, INVALID_HANDLE_VALUE,
+};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegGetValueW};
 
-use crate::{Snapshot, invalid, malformed};
+use crate::{LaunchError, Snapshot, invalid, malformed, shell::Dispatcher};
+
+pub(crate) fn command(exe: &Path, cwd: &Path, args: &[OsString], raw: Option<&OsStr>) -> Command {
+    use std::os::windows::process::CommandExt;
+
+    let mut cmd = Command::new(exe);
+    cmd.current_dir(cwd).args(args).env_remove("__COMPAT_LAYER");
+    if let Some(tail) = raw {
+        cmd.raw_arg(tail);
+    }
+    cmd
+}
+
+pub(crate) fn spawn(cmd: &mut Command, consent: bool, raw: Option<&OsStr>) -> Result<Dispatcher, LaunchError> {
+    match cmd.spawn() {
+        Ok(child) => Ok(Dispatcher::Direct(child)),
+        Err(e) if e.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED as i32) => {
+            if consent {
+                crate::shell::start(cmd, raw)
+            } else {
+                Err(LaunchError::ElevationRequired)
+            }
+        }
+        Err(e) => Err(LaunchError::Spawn(e)),
+    }
+}
 
 pub(crate) fn collect(out: &mut Snapshot) -> io::Result<()> {
     // SAFETY: the snapshot is owned until CloseHandle. The API fills the sized entry before each read.

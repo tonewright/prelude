@@ -34,6 +34,11 @@ impl Candidate {
         &self.install
     }
 
+    /// Canonical library folder containing the steamapps directory for this record.
+    pub fn library(&self) -> &Path {
+        &self.library
+    }
+
     /// Default prefix location, even when Steam has not created it yet.
     pub fn prefix_path(&self) -> PathBuf {
         self.library.join("steamapps/compatdata").join(self.app.to_string()).join("pfx")
@@ -184,7 +189,7 @@ impl Steam {
                 let root = apps.join("common").join(folder);
                 match game.at(&root) {
                     Ok(install) => survey.games.push(Candidate { app, install, library: library.clone() }),
-                    Err(error) if self.apps.is_empty() && error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) if self.apps.is_empty() && crate::game::missing_layout(&error) => {}
                     Err(error) => survey.problems.push(Problem { path: root, error }),
                 }
             }

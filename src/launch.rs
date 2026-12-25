@@ -5,14 +5,12 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::Command;
 
 #[cfg(windows)]
 use crate::shell::Dispatcher;
-#[cfg(not(windows))]
-use std::process::Child as Dispatcher;
 
-use crate::{Activity, Candidate, Entry, Game, Prefix, Snapshot, Target, invalid};
+use crate::{Activity, Candidate, Entry, Game, Install, Prefix, Session, Snapshot, Target, invalid};
 
 /// A caller-selected UMU installation and Proton distribution.
 #[derive(Clone, Debug)]
@@ -107,7 +105,8 @@ impl std::error::Error for LaunchError {
     }
 }
 
-/// A reusable launch request. Arguments are intentionally omitted from debug output.
+/// A reusable launch request. Call [Launch::start] to validate and run it.
+#[must_use = "a launch request does nothing until started"]
 #[derive(Clone)]
 pub struct Launch {
     target: Target,
@@ -121,6 +120,16 @@ pub struct Launch {
 }
 
 impl Launch {
+    /// Start a selected installation directly on Windows.
+    pub fn windows(install: Install) -> Self {
+        Self::new(Target::windows(install), Route::Windows)
+    }
+
+    /// Start a selected installation in an existing prefix through UMU on Linux.
+    pub fn umu(install: Install, prefix: Prefix, runner: Umu) -> Self {
+        Self::new(Target::proton(install, prefix), Route::Umu(runner))
+    }
+
     /// Choose a target and a route. The default executable is the starter.
     pub fn new(target: Target, route: Route) -> Self {
         Self {
@@ -180,19 +189,11 @@ impl Launch {
         }
         let mut command = match &self.route {
             Route::External => return Err(Unsupported("launch is managed externally")),
-            Route::Windows => {
-                if !cfg!(windows) || prefix.is_some() {
-                    return Err(Unsupported("direct launch needs a native Windows target"));
-                }
-                let mut cmd = Command::new(&exe);
-                cmd.current_dir(cwd).args(&self.args).env_remove("__COMPAT_LAYER");
-                #[cfg(windows)]
-                if let Some(tail) = &self.raw {
-                    use std::os::windows::process::CommandExt;
-                    cmd.raw_arg(tail);
-                }
-                cmd
+            #[cfg(windows)]
+            Route::Windows if prefix.is_none() => {
+                crate::windows::command(&exe, cwd, &self.args, self.raw.as_deref())
             }
+            Route::Windows => return Err(Unsupported("direct launch needs a native Windows target")),
             Route::Steam { program, candidate } => {
                 if !(cfg!(windows) && prefix.is_none() || cfg!(target_os = "linux") && prefix.is_some()) {
                     return Err(Unsupported("Steam needs a matching native Windows or Linux Proton target"));
@@ -232,30 +233,24 @@ impl Launch {
     }
 
     /// Check game activity before accessing the installation, revalidate and dispatch.
-    /// A successful start records acceptance, not proof that the game is running.
+    /// The returned [Session] tracks the launcher's handoff to the client.
     pub fn start(&self) -> Result<Session, LaunchError> {
         let game = self.target.install().game();
         idle(game)?;
         let mut cmd = self.prepare()?;
         idle(game)?;
         #[cfg(windows)]
-        let child = match cmd.spawn() {
-            Ok(child) => Dispatcher::Direct(child),
-            Err(e) if e.raw_os_error() == Some(740) => {
-                if !self.consent || !matches!(self.route, Route::Windows) {
-                    return Err(LaunchError::ElevationRequired);
-                }
-                crate::shell::start(&cmd, self.raw.as_deref())?
-            }
-            Err(e) => return Err(LaunchError::Spawn(e)),
-        };
+        let child = crate::windows::spawn(
+            &mut cmd, self.consent && matches!(self.route, Route::Windows), self.raw.as_deref(),
+        )?;
         #[cfg(not(windows))]
         let child = cmd.spawn().map_err(LaunchError::Spawn)?;
-        Ok(Session {
-            child: Some(child), game: game.clone(), seen_client: false, exit: None,
-            direct_client: matches!(self.route, Route::Windows)
-                && game.path(self.entry) == game.path(Entry::Client),
-        })
+        #[cfg(windows)]
+        let direct_client = matches!(&child, Dispatcher::Direct(_))
+            && matches!(self.route, Route::Windows) && game.path(self.entry) == game.path(Entry::Client);
+        #[cfg(not(windows))]
+        let direct_client = false;
+        Ok(Session::new(child, game.clone(), direct_client))
     }
 }
 
@@ -284,76 +279,5 @@ fn idle(game: &Game) -> Result<(), LaunchError> {
         Activity::Idle => Ok(()),
         Activity::Running => Err(LaunchError::Busy),
         _ => Err(LaunchError::Unknown(snapshot.into_error())),
-    }
-}
-
-/// A dispatch and its observed handoff. Dropping the receipt never stops the game.
-#[derive(Debug)]
-pub struct Session {
-    child: Option<Dispatcher>,
-    game: Game,
-    direct_client: bool,
-    seen_client: bool,
-    exit: Option<ExitStatus>,
-}
-
-impl Session {
-    /// ID of the directly started process. It may be a launcher.
-    pub fn dispatcher_id(&self) -> u32 {
-        self.child.as_ref().unwrap().id()
-    }
-
-    /// Check the launcher's exit status without blocking.
-    pub fn dispatcher_exit(&mut self) -> io::Result<Option<ExitStatus>> {
-        if self.exit.is_none() {
-            self.exit = self.child.as_mut().unwrap().try_wait()?;
-        }
-        Ok(self.exit)
-    }
-
-    /// Wait for the process we started. Steam or a wrapper can exit before the game appears.
-    pub fn wait_dispatcher(&mut self) -> io::Result<ExitStatus> {
-        if let Some(exit) = self.exit {
-            return Ok(exit);
-        }
-        let exit = self.child.as_mut().unwrap().wait()?;
-        self.exit = Some(exit);
-        Ok(exit)
-    }
-
-    /// Forcibly end only a directly started Windows client by its owned handle.
-    /// Obtain user confirmation first. Wrappers and shared launchers are never eligible.
-    pub fn terminate_client(&mut self) -> io::Result<()> {
-        if !self.direct_client {
-            return Err(io::Error::new(io::ErrorKind::Unsupported, "no direct client handle"));
-        }
-        self.child.as_mut().unwrap().kill()
-    }
-
-    /// Reconcile this request with a fresh shared snapshot.
-    /// A dispatcher that exited before any matching observation leaves an unknown outcome.
-    pub fn observe(&mut self, snapshot: &Snapshot) -> Activity {
-        let dispatcher = self.dispatcher_exit();
-        if snapshot.client_visible(&self.game) {
-            self.seen_client = true;
-        }
-        match snapshot.activity(&self.game) {
-            Activity::Running => Activity::Running,
-            Activity::Idle if self.seen_client => Activity::Idle,
-            Activity::Idle if matches!(dispatcher, Ok(None)) => Activity::Starting,
-            _ => Activity::Unknown,
-        }
-    }
-}
-
-#[cfg(unix)]
-impl Drop for Session {
-    fn drop(&mut self) {
-        if let Some(mut child) = self.child.take()
-            && self.exit.is_none() && matches!(child.try_wait(), Ok(None)) {
-            let _ = std::thread::Builder::new().name("prelude-wait".into()).spawn(move || {
-                let _ = child.wait();
-            });
-        }
     }
 }

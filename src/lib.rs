@@ -8,28 +8,34 @@
 //! [Launch] describes one start. [Session] tracks the handoff to the actual game.
 //!
 //! ```
-//! use prelude_launch::{Game, Steam};
+//! use prelude_launch::{Activity, Game, Snapshot};
 //! let game = Game::new("Start.exe", "bin/Client.exe")?;
-//! let survey = Steam::system().discover(&game);
-//! for candidate in survey.games() {
-//!     println!("{}  {}", candidate.app_id(), candidate.install().root().display());
-//! }
+//! let snapshot = Snapshot::from_names(["Client.exe", "Other.exe"]);
+//! assert_eq!(snapshot.activity(&game), Activity::Running);
 //! # Ok::<(), std::io::Error>(())
 //! ```
 //!
 //! The caller selects trusted installations and programs. Discovery is read-only.
 //! Running state is a conservative observation of visible processes, never a lock.
 
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
 mod game;
 mod launch;
+#[cfg(target_os = "linux")]
+mod linux;
 mod observe;
 mod prefix;
+mod session;
+#[cfg(windows)]
+mod shell;
 mod steam;
 mod vdf;
 #[cfg(windows)]
 mod windows;
-#[cfg(windows)]
-mod shell;
+
 #[cfg(windows)]
 pub use shell::roaming;
 
@@ -38,9 +44,10 @@ pub use shell::roaming;
 pub mod records;
 
 pub use game::{Entry, Game, Install, Target};
-pub use launch::{Launch, LaunchError, Route, Session, Umu};
+pub use launch::{Launch, LaunchError, Route, Umu};
 pub use observe::{Activity, Snapshot};
 pub use prefix::{GuestPath, Prefix};
+pub use session::Session;
 pub use steam::{Candidate, Problem, Steam, Survey};
 
 use std::io;

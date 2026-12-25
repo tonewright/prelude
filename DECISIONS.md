@@ -4,7 +4,7 @@
 
 | Document | Subject |
 | --- | --- |
-| [Readme](README.md) | First launch and examples |
+| [Readme](README.md) | Read-only discovery, startup and watching a session |
 | [Boundaries](docs/BOUNDARIES.md) | Installation, environment, route and session ownership |
 | [Compatibility](docs/COMPATIBILITY.md) | Platform contracts and acceptance checks |
 | [Cost](docs/COST.md) | Measuring discovery and observation |
@@ -22,5 +22,6 @@
   releases to publisher updates. External managers can own startup without an adapter.
 - Use installed Steam and UMU runners. Prelude does not maintain a private Proton invocation or install
   toolchains. See [platform coverage](docs/COMPATIBILITY.md).
-- Expose an explicit unknown state. A timeout cannot settle a delayed handoff. See
-  [lifecycle](docs/BOUNDARIES.md).
+- Use a direct Windows client handle to track its lifetime. A process scan can miss a short-lived client.
+  A wrapper's handle or a shared basename cannot identify its child, so an unresolved handoff stays
+  unknown. See [lifecycle](docs/BOUNDARIES.md).

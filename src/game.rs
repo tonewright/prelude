@@ -22,10 +22,16 @@ pub struct Game {
     starter: PathBuf,
     client: PathBuf,
     pub(crate) images: Vec<String>,
+    ambiguous_client: bool,
 }
 
 impl Game {
-    /// Accept either separator. Pass the same path twice when there is no wrapper.
+    /// Describe a game that starts directly from a single executable.
+    pub fn single(executable: &str) -> io::Result<Self> {
+        Self::new(executable, executable)
+    }
+
+    /// Supply the starter and client relative to the same folder. Either separator works.
     pub fn new(starter: &str, client: &str) -> io::Result<Self> {
         let starter = executable(starter)?;
         let client = executable(client)?;
@@ -36,11 +42,12 @@ impl Game {
                 images.push(name);
             }
         }
-        Ok(Self { starter, client, images })
+        let ambiguous_client = starter != client && images.len() == 1;
+        Ok(Self { starter, client, images, ambiguous_client })
     }
 
-    pub(crate) fn client_name(&self) -> &str {
-        &self.images[0]
+    pub(crate) fn client_name(&self) -> Option<&str> {
+        (!self.ambiguous_client).then(|| self.images[0].as_str())
     }
 
     /// Also consider the installation in use while this executable name is running.
@@ -75,7 +82,7 @@ impl Game {
     pub fn locate(&self, folder: impl AsRef<Path>) -> io::Result<Install> {
         let folder = folder.as_ref();
         match self.at(folder) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) if missing_layout(&e) => {}
             other => return other,
         }
         let mut found = None;
@@ -90,12 +97,16 @@ impl Game {
                         return Err(invalid("multiple installations found, select one folder"));
                     }
                 }
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) if missing_layout(&e) => {}
                 Err(e) => return Err(e),
             }
         }
         found.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no matching installation"))
     }
+}
+
+pub(crate) fn missing_layout(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
 }
 
 pub(crate) fn component(s: &str) -> bool {
@@ -144,6 +155,9 @@ impl Install {
     /// Check the current files again before use.
     pub fn validate(&self) -> io::Result<()> {
         for entry in [Entry::Starter, Entry::Client] {
+            if entry == Entry::Client && self.game.starter == self.game.client {
+                break;
+            }
             let path = self.executable(entry).canonicalize()?;
             if !path.starts_with(&self.root) || !path.metadata()?.is_file() {
                 return Err(invalid("executable is not a file inside the installation"));

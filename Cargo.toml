@@ -10,7 +10,7 @@ keywords = ["launcher", "proton", "steam", "windows", "linux"]
 categories = ["os", "games"]
 publish = false
 include = [
-    "/src/**", "/tests/**", "/examples/**", "/benches/**", "/docs/**", "/tools/checks.py",
+    "/src/**", "/tests/**", "/examples/**", "/benches/**", "/docs/**", "/tools/*.py",
     "README.md", "LICENSE", "CHANGELOG.md", "DECISIONS.md", "CONTRIBUTING.md", "SECURITY.md",
     "AGENTS.md", "CLAUDE.md", "rust-toolchain.toml", "Cargo.toml", "Cargo.lock",
 ]

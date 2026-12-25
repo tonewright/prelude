@@ -113,7 +113,7 @@ impl Records {
     }
 
     fn problem(&mut self, path: &Path, error: io::Error) {
-        if error.kind() != io::ErrorKind::NotFound {
+        if !crate::game::missing_layout(&error) {
             self.problems.push(Problem { path: path.into(), error });
         }
     }

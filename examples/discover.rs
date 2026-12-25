@@ -7,17 +7,25 @@ use prelude_launch::{Game, Steam};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    if !(2..=3).contains(&args.len()) {
-        return Err("usage: discover STARTER CLIENT [STEAM_APP_ID]".into());
+    const USAGE: &str = "usage: discover STARTER [CLIENT [STEAM_APP_ID]]";
+    if args == ["--help"] {
+        println!("{USAGE}");
+        return Ok(());
     }
-    let game = Game::new(&args[0], &args[1])?;
+    let game = match args.as_slice() {
+        [exe] => Game::single(exe)?,
+        [starter, client] | [starter, client, _] => Game::new(starter, client)?,
+        _ => return Err(USAGE.into()),
+    };
     let mut steam = Steam::system();
     if let Some(app) = args.get(2) {
         steam = steam.with_app(app.parse()?);
     }
     let survey = steam.discover(&game);
+    println!("Steam matches: {}", survey.games().len());
     for found in survey.games() {
         println!("Steam {}  {}", found.app_id(), found.install().root().display());
+        println!("  library  {}", found.library().display());
         #[cfg(target_os = "linux")]
         println!("  default prefix  {}", found.prefix_path().display());
     }
@@ -27,6 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(windows)]
     {
         let records = prelude_launch::records::Records::system(&game);
+        println!("Windows launcher matches: {}", records.games.len());
         for found in records.games {
             println!("{}  {}", found.source.display(), found.install.root().display());
         }

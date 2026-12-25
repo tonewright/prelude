@@ -10,11 +10,11 @@ use crate::Game;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Activity {
-    /// A complete scan found no matching visible process.
+    /// No matching image is visible and no direct client is known to be running.
     Idle,
-    /// The launch request is outstanding and no matching image has been observed.
+    /// The launcher is still active and the client handoff is pending.
     Starting,
-    /// At least one configured image is visible. This does not identify a particular install.
+    /// A configured image is visible or a direct client is active. Names can match several installs.
     Running,
     /// Observation failed or the handoff could not be confirmed.
     Unknown,
@@ -64,7 +64,7 @@ impl Snapshot {
     }
 
     pub(crate) fn client_visible(&self, game: &Game) -> bool {
-        self.names.contains(game.client_name())
+        game.client_name().is_some_and(|name| self.names.contains(name))
     }
 
     pub(crate) fn into_error(self) -> io::Error {
@@ -80,82 +80,9 @@ impl Snapshot {
 use crate::windows::collect;
 
 #[cfg(target_os = "linux")]
-fn collect(snapshot: &mut Snapshot) -> io::Result<()> {
-    use std::os::unix::fs::MetadataExt;
-    use std::path::Path;
-
-    use std::io::Read;
-
-    let owner = std::fs::metadata("/proc/self")?.uid();
-    let mut args = Vec::with_capacity(1024);
-    let mut name = Vec::with_capacity(32);
-    let mut process = |snapshot: &mut Snapshot, dir: &Path| -> io::Result<()> {
-        if dir.metadata()?.uid() != owner {
-            return Ok(());
-        }
-        // A guest can rename its main thread. A zombie can retain comm after losing its arguments.
-        args.clear();
-        std::fs::File::open(dir.join("cmdline"))?.take(32768).read_to_end(&mut args)?;
-        if args.is_empty() {
-            return Ok(());
-        }
-        add_image(snapshot, &args)?;
-        name.clear();
-        std::fs::File::open(dir.join("comm"))?.take(256).read_to_end(&mut name)?;
-        let comm = name.strip_suffix(b"\n").unwrap_or(&name);
-        if let Ok(text) = std::str::from_utf8(comm) {
-            snapshot.add(text);
-        }
-        Ok(())
-    };
-    for entry in std::fs::read_dir("/proc")? {
-        let entry = entry?;
-        if !entry.file_name().as_encoded_bytes().iter().all(u8::is_ascii_digit) {
-            continue;
-        }
-        if let Err(e) = process(snapshot, &entry.path())
-            && e.kind() != io::ErrorKind::NotFound && e.raw_os_error() != Some(3) {
-            snapshot.problem = Some(e);
-        }
-    }
-    Ok(())
-}
-
-#[cfg(target_os = "linux")]
-fn add_image(snapshot: &mut Snapshot, args: &[u8]) -> io::Result<()> {
-    let mut parts = args.split(|&b| b == 0);
-    let name = |s: &[u8]| -> io::Result<String> {
-        let base = s.rsplit(|c| matches!(c, b'/' | b'\\')).next().unwrap();
-        Ok(std::str::from_utf8(base).map_err(|_| crate::malformed("invalid image name"))?.to_lowercase())
-    };
-    let first = name(parts.next().unwrap())?;
-    if first.ends_with(".exe") {
-        snapshot.names.insert(first);
-    } else if first.starts_with("wine") && let Some(next) = parts.next() {
-        let next = name(next)?;
-        if next.ends_with(".exe") {
-            snapshot.names.insert(next);
-        }
-    }
-    Ok(())
-}
+use crate::linux::collect;
 
 #[cfg(not(any(windows, target_os = "linux")))]
 fn collect(_: &mut Snapshot) -> io::Result<()> {
     Err(io::Error::from(io::ErrorKind::Unsupported))
-}
-
-#[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wine_name_and_guest_path_match_but_unrelated_arguments_do_not() {
-        let mut snapshot = Snapshot::from_names(["wine64"]);
-        let game = Game::new("Wrap.exe", "bin/ShippingClient.exe").unwrap();
-        add_image(&mut snapshot, b"editor\0Wrap.exe\0").unwrap();
-        assert_eq!(snapshot.activity(&game), Activity::Idle);
-        add_image(&mut snapshot, b"/bin/wine64\0C:\\Bin\\SHIPPINGCLIENT.EXE\0").unwrap();
-        assert_eq!(snapshot.activity(&game), Activity::Running);
-    }
 }

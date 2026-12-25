@@ -15,6 +15,7 @@ cargo bench --locked --bench survey --no-run
 cargo package --locked
 ```
 
+On Linux, run `python3 tools/check_play.py` to test the README's UMU command with disposable files.
 Set `RUSTDOCFLAGS` to `-D warnings`. Run packaging from a clean checkout. For a cost change, measure the
 [benchmark](docs/COST.md) before and after. A change to a real launch path also needs the relevant
 [manual check](docs/COMPATIBILITY.md) before claiming live support.

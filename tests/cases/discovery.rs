@@ -55,6 +55,7 @@ fn finds_secondary_libraries_and_reports_corrupt_neighbors() {
     let survey = source.discover(&game);
     assert_eq!(survey.games().len(), 1);
     assert_eq!(survey.games()[0].app_id().get(), 8);
+    assert_eq!(survey.games()[0].library(), secondary.0.canonicalize().unwrap());
     assert!(survey.games()[0].prefix_path().ends_with("steamapps/compatdata/8/pfx"));
     assert_eq!(survey.problems().len(), 3);
     let filtered = source.with_app(NonZeroU32::new(8).unwrap()).discover(&game);
@@ -96,4 +97,15 @@ fn an_explicit_client_can_also_be_another_clients_library() {
     let survey = Steam::roots([&a.0, &b.0]).discover(candidate.install().game());
     assert_eq!(survey.games(), &[candidate]);
     assert!(survey.problems().is_empty());
+}
+
+#[test]
+fn a_file_in_place_of_a_directory_does_not_hide_a_nested_installation() {
+    let folder = Folder::new();
+    folder.file("bin", "");
+    folder.file("Elsewhere/bin", "");
+    folder.file("Title/bin/Client.exe", "");
+    let game = Game::single("bin/Client.exe").unwrap();
+    let install = game.locate(&folder.0).unwrap();
+    assert!(install.root().ends_with("Title"));
 }

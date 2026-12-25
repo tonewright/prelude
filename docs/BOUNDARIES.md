@@ -4,13 +4,16 @@
 
 ## Find the files
 
-1. Build `Game` from trusted relative executable names. Use `with_image` for additional names that mean the
-   installation is busy. The caller owns title IDs, arguments, rendering choices, settings and policies.
+1. Use `Game::single` for a single executable or `Game::new` for a starter and a client. Give paths relative
+   to one folder. Use `with_image` for additional names that mean the installation is busy.
+   The caller owns title IDs, arguments, rendering choices, settings and policies.
 2. Use `Game::at` for a recorded folder. `Game::locate` also checks immediate child directories if the folder
-   itself fails to match. Multiple matching children require an explicit choice.
+   itself lacks the expected layout. A file in place of a directory counts as a missing layout. Permission
+   errors still surface. Multiple matching children require an explicit choice.
 3. `Steam::roots` takes one or more libraries or clients. `Steam::system` uses common existing locations.
    Supply `with_app` whenever possible. Inspect both `Survey::games` and `Survey::problems`. Each candidate
-   retains its own app ID and library. Discovery never selects between competing records.
+   retains its own app ID and library. Compare `Candidate::library()` with the canonical path of the library
+   the player selected. One Steam client directory may lead to records in several libraries.
 4. On Windows, `records::Records::system` reads Epic and KRLauncher files. The explicit directory methods
    support relocated folders. Pass the publisher and title key to `records::hoyoplay` and validate a returned
    path with `Game::at`. Multiple records may refer to the same canonical folder.
@@ -21,10 +24,13 @@ The installation describes files. A target adds the execution environment. A rou
 responsible for starting the game. Keeping these choices separate lets an externally managed game remain
 observable without inventing a launch command. A caller can use `Snapshot` on its own.
 
-`Candidate::launch` binds the manifest to a native Windows target or its default Proton prefix. Direct and
-UMU callers build a `Launch` with `Target::windows` or `Target::proton`. Call `prepare` to examine the exact
-command. It performs file and route validation only. Spawning that command yourself bypasses the activity
-checks, session tracking and consent handling in `start`.
+`Launch::windows` takes the installation directly. `Launch::umu` also takes a prefix and runner.
+`Candidate::launch` binds a Steam manifest to a native Windows target or its default Proton prefix.
+`Launch::new` accepts a separate `Target` and `Route` when the caller already stores those choices.
+Prelude refuses mismatches during preparation. An external route supports observation only.
+
+Call `prepare` to examine the command. It performs file and route validation. Spawning that command
+yourself bypasses the activity checks, session tracking and consent handling in `start`.
 
 ## Interpret the evidence
 
@@ -32,19 +38,26 @@ checks, session tracking and consent handling in `start`.
 | --- | --- |
 | Any configured image is visible | `Running`, possibly a wrapper or another installation |
 | Observation incomplete and no match visible | `Unknown` |
+| No match in a successful scan, directly owned Windows client | `Running` until the handle signals exit, then `Idle`. A handle query failure gives `Unknown`. |
 | No match, dispatcher still active, client never seen | `Starting` |
 | No match, dispatcher exited, client never seen | `Unknown` |
 | No match in a successful scan after the client was seen | `Idle` |
 | Successful plain snapshot with no match or session context | `Idle` |
 
-A session tracks whether the **client** has ever appeared. Seeing only a separate starter cannot establish
-that handoff. Matching uses lowercased image names. Identical basenames, concurrent installations and
-multiple prefixes can be indistinguishable. A dispatcher ID identifies the child started by Prelude.
+A successful direct Windows start gives Prelude a handle to the client, even when it exits between scans.
+For wrappers, Steam, UMU and Windows shell starts, Prelude tracks whether the client has ever appeared by
+name. Seeing only a separate starter cannot establish handoff. If `Play.exe` starts `bin/Play.exe`, both
+names count as activity but neither proves which file ran. After the wrapper exits, an empty scan stays
+`Unknown`. Use a single executable description only when the game really starts directly.
+
+Matching uses lowercased image names. Concurrent installations and multiple prefixes can be
+indistinguishable. A dispatcher ID identifies the child started by Prelude.
 `dispatcher_exit` polls it. `wait_dispatcher` blocks until it exits. Neither proves game completion.
 
 Keep the receipt until the request is resolved. Dropping it leaves the child alone. On Unix an early drop
 attempts to start one waiting thread to reap a still-running dispatcher. Normal polling or waiting reaps it
-without a thread. After explicit user confirmation, `terminate_client` can forcibly end a direct Windows
+without a thread. If the OS cannot create a thread, the child may remain unreaped until its parent exits.
+After explicit user confirmation, `terminate_client` can forcibly end a direct Windows
 client by its owned handle. All other shutdown belongs to the game or launcher.
 
 ## What stays in the caller

@@ -30,6 +30,8 @@ jobs:
       - run: python tools/checks.py
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - if: runner.os == 'Linux'
+        run: python3 tools/check_play.py
       - run: cargo doc --locked --no-deps
       - run: cargo bench --locked --bench survey --no-run
       - run: cargo package --locked
