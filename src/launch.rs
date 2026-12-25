@@ -352,7 +352,7 @@ impl Launch {
             && matches!(self.route, Route::Windows) && game.path(self.entry) == game.path(Entry::Client);
         #[cfg(not(windows))]
         let direct_client = false;
-        Ok(Session::new(child, game.clone(), direct_client))
+        Ok(Session::new(child, self.target.clone(), direct_client))
     }
 }
 

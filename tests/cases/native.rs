@@ -32,6 +32,7 @@ fn native_start_preserves_directory_and_detects_a_real_child() {
     assert_eq!(request.binding(), "dispatch-id");
     let mut session = request.start().unwrap();
     assert_eq!(session.binding(), Some("dispatch-id"));
+    assert_eq!(session.target().install().root(), dir.0.canonicalize().unwrap());
     assert!(!format!("{session:?}").contains("dispatch-id"));
     assert!(session.wait_dispatcher().unwrap().success());
     assert!(session.dispatcher_exit().unwrap().unwrap().success());

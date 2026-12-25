@@ -62,6 +62,7 @@ fn steam_dispatch_uses_the_manifest_and_rechecks_it() {
     let request = candidate.launch(steam).unwrap();
     let mut session = request.clone().bind("private-id".into()).start().unwrap();
     assert_eq!(session.binding(), Some("private-id"));
+    assert_eq!(session.target(), request.target());
     assert!(!format!("{session:?}").contains("private-id"));
     assert_eq!(session.terminate_client().unwrap_err().kind(), std::io::ErrorKind::Unsupported);
     assert!(session.wait_dispatcher().unwrap().success());

@@ -79,7 +79,7 @@ cannot add evidence to a durable owner's handoff.
 Use `Launch::target` to check the selected installation and prefix, then `Launch::bind` to associate
 a fresh caller-assigned ID with a single attempt. The caller retains the ID for recovery. The bound
 request is consumed by `start`. Only a successful session returns the ID via `Session::binding`.
-The ID is a correlation label. Prelude has no authority to validate or revoke it. Keep it private,
+Check `Session::target` against the original selection before accepting evidence. The ID is a correlation label. Prelude has no authority to validate or revoke it. Keep it private,
 start immediately, and destroy outstanding requests before abandoning an operation.
 
 ## What stays in the caller

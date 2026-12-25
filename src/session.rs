@@ -5,7 +5,7 @@ use std::io;
 use std::process::ExitStatus;
 
 use crate::handoff::DispatcherState;
-use crate::{Activity, Game, Handoff, Snapshot};
+use crate::{Activity, Game, Handoff, Snapshot, Target};
 
 #[cfg(windows)]
 use crate::shell::Dispatcher;
@@ -17,7 +17,7 @@ use std::process::Child as Dispatcher;
 #[derive(Debug)]
 pub struct Session {
     child: Option<Dispatcher>,
-    game: Game,
+    target: Target,
     direct_client: bool,
     handoff: Handoff,
     pub(crate) binding: Option<Binding>,
@@ -25,9 +25,9 @@ pub struct Session {
 }
 
 impl Session {
-    pub(crate) fn new(child: Dispatcher, game: Game, direct_client: bool) -> Self {
+    pub(crate) fn new(child: Dispatcher, target: Target, direct_client: bool) -> Self {
         Self {
-            child: Some(child), game, direct_client, handoff: Handoff::new(),
+            child: Some(child), target, direct_client, handoff: Handoff::new(),
             binding: None, exit: None,
         }
     }
@@ -37,9 +37,14 @@ impl Session {
         self.binding.as_ref().map(|binding| binding.0.as_str())
     }
 
+    /// The installation and environment selected at dispatch, available without filesystem reads.
+    pub fn target(&self) -> &Target {
+        &self.target
+    }
+
     /// The game associated with the dispatcher.
     pub fn game(&self) -> &Game {
-        &self.game
+        self.target.install().game()
     }
 
     pub(crate) fn dispatcher_state(&mut self) -> DispatcherState {
@@ -87,7 +92,7 @@ impl Session {
     /// An owned Windows client supplies direct evidence. A wrapper's exit alone leaves the outcome unknown.
     pub fn observe(&mut self, snapshot: &Snapshot) -> Activity {
         let state = self.dispatcher_state();
-        self.handoff.update(&self.game, snapshot, state)
+        self.handoff.update(self.target.install().game(), snapshot, state)
     }
 }
 
