@@ -29,3 +29,5 @@
 - Use a direct Windows client handle to track its lifetime. A process scan can miss a short-lived client.
   A wrapper's handle or a shared basename cannot identify its child, so an unresolved handoff stays
   unknown. See [lifecycle](docs/BOUNDARIES.md).
+- Prefer the basic process list on Windows x64. Keep Tool Help for compatibility and retry transient failures.
+  Share snapshots within one refresh, never across authorization checks. See [cost](docs/COST.md).

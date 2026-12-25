@@ -14,10 +14,15 @@ allows the shell to present normal OS consent after that error. The shell uses t
 `Declined` means the prompt was cancelled. `Unconfirmed` means the shell accepted the request without
 returning a usable process identity. Reconcile before trying again. The shell path has no forced stop.
 
-The Windows tests start copies of a test program, inspect the Tool Help process list, stop a direct child
+On Windows x64, Prelude tries [basic process information](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntquerysysteminformation)
+through a dynamically resolved function. Windows 11 build 26100.4770 introduced this class. An unsupported
+class is remembered for the process lifetime. Missing exports, rejected requests and invalid results use
+Tool Help. Neither collector accepts a scan missing the caller. A failed fallback leaves activity unknown
+unless it already observed a match. See the [direct comparison](COST.md).
+
+The Windows tests start copies of a test program, inspect the process list, stop a direct child
 and wait on a normal shell launch. They check a nested client's working directory, literal arguments,
-the child environment, process handles, JSON records and Steam arguments. The ignored
-test is the helper invoked by the parent tests.
+the child environment, process handles, JSON records and Steam arguments. The ignored tests include a child fixture and the optional direct comparison.
 
 ## Steam
 

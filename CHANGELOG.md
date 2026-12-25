@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- Speed up process observation on recent Windows x64 builds, retaining Tool Help as a fallback.
+
 - Discover installations from manual selections, Steam libraries and Windows launcher records.
 - Choose Windows direct, Steam, UMU or external startup. Resolve existing Proton drive mappings.
 - Recheck files before launch and observe the handoff from launcher to client.
