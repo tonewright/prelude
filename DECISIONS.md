@@ -31,3 +31,5 @@
   unknown. See [lifecycle](docs/BOUNDARIES.md).
 - Prefer the basic process list on Windows x64. Keep Tool Help for compatibility and retry transient failures.
   Share snapshots within one refresh, never across authorization checks. See [cost](docs/COST.md).
+- Share handoff rules between live sessions and external dispatchers. Persist only the client observation
+  in the caller's store. A bound start carries its caller's ID without putting it into the child command.

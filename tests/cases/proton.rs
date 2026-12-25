@@ -60,12 +60,20 @@ fn steam_dispatch_uses_the_manifest_and_rechecks_it() {
     prefix(&dir, "steamapps/compatdata/47/pfx");
     let steam = script(&dir, "fake steam", r#"printf "%s\n" "$@" > "$0.args""#);
     let request = candidate.launch(steam).unwrap();
-    let mut session = request.start().unwrap();
+    let mut session = request.clone().bind("private-id".into()).start().unwrap();
+    assert_eq!(session.binding(), Some("private-id"));
+    assert!(!format!("{session:?}").contains("private-id"));
     assert_eq!(session.terminate_client().unwrap_err().kind(), std::io::ErrorKind::Unsupported);
     assert!(session.wait_dispatcher().unwrap().success());
     assert_eq!(fs::read_to_string(dir.0.join("fake steam.args")).unwrap(), "-applaunch\n47\n");
     assert_eq!(session.observe(&Snapshot::from_names(["Test Prelude.exe"])), Activity::Running);
     assert_eq!(session.observe(&Snapshot::from_names(["Other.exe"])), Activity::Idle);
+    let mut durable = prelude_launch::Handoff::new();
+    let empty = Snapshot::from_names(["Other.exe"]);
+    assert_eq!(durable.observe_session(&mut session, &empty), Activity::Unknown);
+    let visible = Snapshot::from_names(["Test Prelude.exe"]);
+    assert_eq!(durable.observe_session(&mut session, &visible), Activity::Running);
+    assert_eq!(durable.observe_session(&mut session, &empty), Activity::Idle);
     dir.file("steamapps/appmanifest_47.acf", r#""AppState" { "appid" "47" "installdir" "Moved" }"#);
     assert!(matches!(request.prepare(), Err(LaunchError::Invalid(_))));
 }

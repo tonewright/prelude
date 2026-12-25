@@ -115,8 +115,14 @@ Keep the `Session` returned by `start()`. On each refresh, call `Snapshot::captu
 snapshot to `session.observe(&snapshot)`. Steam can accept a request, exit and leave a gap before the game
 appears. Prelude reports `Unknown` during that gap. Keep watching. Retrying immediately can launch a second copy.
 
-If another tool starts the game, use `snapshot.activity(&game)` directly. A name match can cover multiple
-installations. See [session states](docs/BOUNDARIES.md) for what each observation establishes.
+Use `snapshot.activity(&game)` for a point-in-time check. A name match can cover multiple installations. See [session states](docs/BOUNDARIES.md) for what each observation establishes.
+
+## After another launcher starts the game
+
+Use [Handoff](docs/INTEGRATIONS.md) to track an external dispatch or resume a saved observation.
+A successful empty scan establishes completion only after a distinct client has been seen. A live
+Prelude session can also prove exit by a direct Windows client handle. Use the same snapshot for
+all observers in a refresh.
 
 ## Reference
 

@@ -62,6 +62,26 @@ without a thread. If the OS cannot create a thread, the child may remain unreape
 After explicit user confirmation, `terminate_client` can forcibly end a direct Windows
 client by its owned handle. All other shutdown belongs to the game or launcher.
 
+## Resume observation after a restart
+
+`Handoff` is the same decision logic used by `Session::observe`. It records one fact per dispatch,
+whether a scan has ever seen the distinct client name. Give it the same game and fresh snapshot each
+time. Save `seen_client()` with the dispatch ID. Restore it only for that dispatch. A launcher's exit,
+a timeout or the starter's name alone cannot set this flag.
+
+A durable owner should use `Handoff::observe_session` while it has a live Prelude session, then
+`Handoff::observe` after a restart or if another program dispatched the game. The former polls the
+dispatcher and can use a direct Windows client handle. The latter uses only visible processes and
+saved evidence. A handle cannot be reconstructed from a PID. Choose one history for the entire
+operation. `Session::observe` tracks its own history for standalone applications. Calling it separately
+cannot add evidence to a durable owner's handoff.
+
+Use `Launch::target` to check the selected installation and prefix, then `Launch::bind` to associate
+a fresh caller-assigned ID with a single attempt. The caller retains the ID for recovery. The bound
+request is consumed by `start`. Only a successful session returns the ID via `Session::binding`.
+The ID is a correlation label. Prelude has no authority to validate or revoke it. Keep it private,
+start immediately, and destroy outstanding requests before abandoning an operation.
+
 ## What stays in the caller
 
 Serialize competing requests and persist pending state if several processes can initiate Play. Decide how

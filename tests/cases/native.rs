@@ -25,14 +25,22 @@ fn native_start_preserves_directory_and_detects_a_real_child() {
     dir.file(name, "");
     fs::copy(std::env::current_exe().unwrap(), dir.0.join(name)).unwrap();
     let game = Game::new("Prelude Starter 42.exe", name).unwrap();
-    let mut session = Launch::windows(game.at(&dir.0).unwrap())
+    let request = Launch::windows(game.at(&dir.0).unwrap())
         .entry(prelude_launch::Entry::Client)
         .arg("--ignored").arg("--exact").arg("native::child_process")
-        .arg("--skip").arg("two words ü").start().unwrap();
+        .arg("--skip").arg("two words ü").bind("dispatch-id".into());
+    assert_eq!(request.binding(), "dispatch-id");
+    let mut session = request.start().unwrap();
+    assert_eq!(session.binding(), Some("dispatch-id"));
+    assert!(!format!("{session:?}").contains("dispatch-id"));
     assert!(session.wait_dispatcher().unwrap().success());
     assert!(session.dispatcher_exit().unwrap().unwrap().success());
     assert_eq!(fs::read_to_string(dir.0.join("bin/ready")).unwrap(), session.dispatcher_id().to_string());
-    assert_eq!(session.observe(&Snapshot::from_names(["Other.exe"])), Activity::Idle);
+    let empty = Snapshot::from_names(["Other.exe"]);
+    assert_eq!(session.observe(&empty), Activity::Idle);
+    let mut durable = prelude_launch::Handoff::new();
+    assert_eq!(durable.observe_session(&mut session, &empty), Activity::Idle);
+    assert!(!durable.seen_client());
 }
 
 #[test]

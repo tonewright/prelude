@@ -4,7 +4,8 @@
 use std::io;
 use std::process::ExitStatus;
 
-use crate::{Activity, Game, Snapshot};
+use crate::handoff::DispatcherState;
+use crate::{Activity, Game, Handoff, Snapshot};
 
 #[cfg(windows)]
 use crate::shell::Dispatcher;
@@ -18,13 +19,36 @@ pub struct Session {
     child: Option<Dispatcher>,
     game: Game,
     direct_client: bool,
-    seen_client: bool,
+    handoff: Handoff,
+    pub(crate) binding: Option<Binding>,
     exit: Option<ExitStatus>,
 }
 
 impl Session {
     pub(crate) fn new(child: Dispatcher, game: Game, direct_client: bool) -> Self {
-        Self { child: Some(child), game, direct_client, seen_client: false, exit: None }
+        Self {
+            child: Some(child), game, direct_client, handoff: Handoff::new(),
+            binding: None, exit: None,
+        }
+    }
+
+    /// Correlation ID supplied by [crate::Launch::bind], if this was a bound start.
+    pub fn binding(&self) -> Option<&str> {
+        self.binding.as_ref().map(|binding| binding.0.as_str())
+    }
+
+    /// The game associated with the dispatcher.
+    pub fn game(&self) -> &Game {
+        &self.game
+    }
+
+    pub(crate) fn dispatcher_state(&mut self) -> DispatcherState {
+        let running = self.dispatcher_exit().ok().map(|exit| exit.is_none());
+        if self.direct_client {
+            DispatcherState::Client { running }
+        } else {
+            DispatcherState::Launcher { running: running == Some(true) }
+        }
     }
 
     /// ID of the directly started process. It may be a launcher.
@@ -62,21 +86,16 @@ impl Session {
     /// Reconcile this request with a fresh shared snapshot.
     /// An owned Windows client supplies direct evidence. A wrapper's exit alone leaves the outcome unknown.
     pub fn observe(&mut self, snapshot: &Snapshot) -> Activity {
-        let dispatcher = self.dispatcher_exit();
-        if snapshot.client_visible(&self.game) {
-            self.seen_client = true;
-        }
-        match snapshot.activity(&self.game) {
-            Activity::Running => Activity::Running,
-            Activity::Idle if self.direct_client => match dispatcher {
-                Ok(None) => Activity::Running,
-                Ok(Some(_)) => Activity::Idle,
-                Err(_) => Activity::Unknown,
-            },
-            Activity::Idle if self.seen_client => Activity::Idle,
-            Activity::Idle if matches!(dispatcher, Ok(None)) => Activity::Starting,
-            _ => Activity::Unknown,
-        }
+        let state = self.dispatcher_state();
+        self.handoff.update(&self.game, snapshot, state)
+    }
+}
+
+pub(crate) struct Binding(pub String);
+
+impl std::fmt::Debug for Binding {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("<private>")
     }
 }
 

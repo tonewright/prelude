@@ -88,6 +88,27 @@ Use this check alongside the caller's pending state and file guards. A name matc
 a particular prefix. An idle sample alone cannot prove that a launcher has finished starting a game.
 A launch owned by another tool has no Prelude receipt. `Route::External` refuses dispatch.
 
+After dispatch, track the specific handoff. This example uses two separate polling calls with the
+saved observation between them. The caller persists that observation alongside its own launch ID.
+
+```rust
+use prelude_launch::{Activity, Game, Handoff, Snapshot};
+
+let game = Game::new("Start.exe", "bin/Client.exe")?;
+let mut launch = Handoff::new();
+let empty = Snapshot::from_names([] as [&str; 0]);
+assert_eq!(launch.observe(&game, &empty), Activity::Unknown);
+let running = Snapshot::from_names(["Client.exe"]);
+assert_eq!(launch.observe(&game, &running), Activity::Running);
+
+let mut resumed = Handoff::resume(launch.seen_client());
+assert_eq!(resumed.observe(&game, &empty), Activity::Idle);
+# Ok::<(), std::io::Error>(())
+```
+
+When you own a Prelude session, pass it to `handoff.observe_session(&mut session, &snapshot)`
+to include handle evidence. See [the ownership rules](BOUNDARIES.md) before persisting a handoff.
+
 On Linux, `Prefix::open` reads the existing drive mappings. Use `guest` to translate an existing host
 path and `host` to check what the guest path resolves to. `roaming(user)` and `local(user)` resolve
 existing guest data folders. The manager selects the guest user. Prelude never creates a prefix, changes

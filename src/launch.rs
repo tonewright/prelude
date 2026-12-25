@@ -126,7 +126,38 @@ pub struct Launch {
     consent: bool,
 }
 
+/// One start associated with a caller's dispatch ID. Only the returned session carries that ID.
+#[must_use = "call start to dispatch the bound launch"]
+pub struct BoundLaunch {
+    request: Launch,
+    id: String,
+}
+
+impl BoundLaunch {
+    /// Save this ID before dispatch if recovery must survive the loss of the session.
+    pub fn binding(&self) -> &str {
+        &self.id
+    }
+
+    /// Consume the request. An uncertain outcome must be reconciled by the dispatch owner.
+    pub fn start(self) -> Result<Session, LaunchError> {
+        let mut session = self.request.start()?;
+        session.binding = Some(crate::session::Binding(self.id));
+        Ok(session)
+    }
+}
+
 impl Launch {
+    /// Inspect the installation and environment before authorizing this request.
+    pub fn target(&self) -> &Target {
+        &self.target
+    }
+
+    /// Bind one attempt to a fresh caller-assigned ID. The ID never enters the child command.
+    pub fn bind(self, id: String) -> BoundLaunch {
+        BoundLaunch { request: self, id }
+    }
+
     /// Start a selected installation directly on Windows.
     pub fn windows(install: Install) -> Self {
         Self::new(Target::windows(install), Route::Windows)

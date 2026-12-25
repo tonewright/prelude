@@ -27,6 +27,7 @@ struct Readme;
 struct Integrations;
 
 mod game;
+mod handoff;
 mod launch;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -48,7 +49,8 @@ pub use shell::roaming;
 pub mod records;
 
 pub use game::{Entry, Game, Install, Target};
-pub use launch::{Launch, LaunchError, Route, Umu};
+pub use handoff::Handoff;
+pub use launch::{BoundLaunch, Launch, LaunchError, Route, Umu};
 pub use observe::{Activity, Snapshot};
 pub use prefix::{GuestPath, Prefix};
 pub use session::Session;
