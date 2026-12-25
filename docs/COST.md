@@ -1,13 +1,19 @@
-# Cost of discovery and observation
+# Discovery and process benchmarks
 
-**Status:** built, 2026-12-25. Reproducible benchmarks and guidance for callers.
+**Status:** built, 2026-12-25. Local release builds on Windows x64 and Ubuntu x64 under WSL.
 
-Run `cargo bench --locked --bench survey`. The [benchmark](../benches/survey.rs) generates one library
-with 256 app manifests and one matching folder. The first pair of Steam measurements uses a sparse
-library with just the matching folder on disk. The second pair includes all 256 installation folders
-and a modern `libraryfolders.vdf` with the app index. The benchmark checks the survey results, rejects
-failed process scans and warms each operation once. Fixture creation and cleanup are outside the measurements.
-The table gives local release-build averages, rounded for comparison.
+**Capture one snapshot per refresh.** Reuse it across games. A lookup checks a sorted list of
+lowercased names in memory. `start()` takes fresh snapshots before and after preparation.
+
+**Search by Steam app ID when possible.** An ID filter checks specific manifests in each library.
+Without one, Prelude enumerates each library. Run discovery separately from process polling.
+
+## Reproduce the measurements
+
+Run `cargo bench --locked --bench survey`. The [benchmark](../benches/survey.rs) creates 256
+manifests with one match. The sparse library contains only the matching installation. The full
+library has all 256 folders and a modern `libraryfolders.vdf` app index. The benchmark checks
+results and warms each operation once. Averages exclude setup and cleanup.
 
 | Operation | Windows x64 | Ubuntu x64 under WSL |
 | --- | ---: | ---: |
@@ -18,27 +24,22 @@ The table gives local release-build averages, rounded for comparison.
 | One known Steam ID, full library | 964 µs | 67 µs |
 | All 256 manifests, full library | 86.6 ms | 3.93 ms |
 
-The hosts have different process populations and filesystems, so use these figures only as local baselines.
-Capture once per refresh. Reuse the result across games. A launch
-does two fresh checks around preparation to narrow the race with external launchers. Never run discovery
-on every process poll.
-
-An ID filter probes the named manifests in each known library. With no filter, discovery enumerates each
-library once. A snapshot owns a sorted set of lowercased names. It does no filesystem or OS work during
-lookup. Tests assert results only. Compare performance changes on the same host with the same workload.
+Compare runs on the same host. Filesystems and process counts differ between hosts.
 
 ## Compare Windows collectors
 
-Run `cargo test --locked --release --lib compare_collectors -- --ignored --nocapture` on a supported
-Windows x64 host. The comparison warms both implementations, alternates their order for 50 pairs and
-checks the caller's image in each result. A missing basic-information class fails this diagnostic.
-The normal API falls back automatically.
+```sh
+cargo test --locked --release --lib compare_collectors -- --ignored --nocapture
+```
+
+This diagnostic requires basic process information. It warms both collectors, alternates their
+order for 50 pairs and checks that each result includes the caller. The public API falls back to
+Tool Help on older systems.
 
 | Direct call on Windows build 26300 | Median | p95 |
 | --- | ---: | ---: |
 | Tool Help | 25.025 ms | 26.584 ms |
 | Basic process information | 0.619 ms | 0.733 ms |
 
-The separate public survey averaged 27.18 ms before the change and 0.357 ms after, over 100 calls per run.
-The paired comparison is the better estimate of the collector change. No process names are cached across
-captures. Older Windows versions retain the Tool Help cost.
+The separate survey averaged 27.18 ms before the switch and 0.357 ms after, over 100 calls per
+run. The paired test isolates the collector change more closely.

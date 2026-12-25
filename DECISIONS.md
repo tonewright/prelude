@@ -1,6 +1,6 @@
-# Prelude documents and decisions
+# Prelude documentation
 
-**Status:** built, 2026-12-25. Index of current behavior, design decisions and project records.
+**Status:** built, 2026-12-25. Guides and design decisions.
 
 | Document | Subject |
 | --- | --- |
@@ -15,21 +15,15 @@
 | [Repository guide](CLAUDE.md) | Rules for changes |
 | [Agent entry](AGENTS.md) | Guide pointer |
 
-## Decisions
+## Design decisions
 
-- Keep one crate with platform modules. Separate packages would version the same launch and observation
-  rules independently before a second consumer needs either half on its own.
-- Accept launcher identity and installation data from the caller. A built-in game catalog would couple
-  releases to publisher updates. External managers can own startup without an adapter.
-- Use installed Steam and UMU runners. Prelude does not maintain a private Proton invocation or install
-  toolchains. See [platform coverage](docs/COMPATIBILITY.md).
-- Give independent launchers a checked program and literal arguments. A launcher-specific adapter can
-  live in the consumer without a plugin ABI, new dependency or release of Prelude. Keep observation
-  separate so inspecting an externally managed game cannot start a second copy.
-- Use a direct Windows client handle to track its lifetime. A process scan can miss a short-lived client.
-  A wrapper's handle or a shared basename cannot identify its child, so an unresolved handoff stays
-  unknown. See [lifecycle](docs/BOUNDARIES.md).
-- Prefer the basic process list on Windows x64. Keep Tool Help for compatibility and retry transient failures.
-  Share snapshots within one refresh, never across authorization checks. See [cost](docs/COST.md).
-- Share handoff rules between live sessions and external dispatchers. Persist only the client observation
-  in the caller's store. A bound start carries its caller's ID without putting it into the child command.
+- One crate shares launch and observation rules across platforms. Linux uses the standard library.
+  Windows also uses `windows-sys` and `serde_json`.
+- Applications own title IDs, settings, deployment and IPC. Keeping the catalog outside Prelude
+  lets publishers change game layouts without requiring a library release.
+- Use installed Steam and UMU runners. Custom command adapters live in the caller, so they can
+  change independently. Observation also works without a launch command.
+- A direct Windows handle can catch a short-lived client. A wrapper's exit alone leaves the launch
+  unresolved. Live and restored sessions use the [same rules](docs/BOUNDARIES.md).
+- Prefer basic process information on Windows x64 and keep Tool Help for compatibility.
+  Share snapshots within one refresh. Recheck before starting a game.

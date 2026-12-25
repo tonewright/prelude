@@ -4,16 +4,14 @@
 
 ## Unreleased
 
-- Speed up process observation on recent Windows x64 builds, retaining Tool Help as a fallback.
-
-- Discover installations from manual selections, Steam libraries and Windows launcher records.
-- Choose Windows direct, Steam, UMU or external startup. Resolve existing Proton drive mappings.
-- Recheck files before launch and observe the handoff from launcher to client.
-- Add `Game::single`, `Launch::windows`, `Launch::umu` and `Candidate::library`. Existing constructors still work.
-- Track a direct Windows client by handle. Keep ambiguous wrapper handoffs unresolved.
-- Continue discovery past unrelated files. Handle non-UTF-8 Linux process names and truncated command lines.
-- Add a read-only `--check` mode and interactive process observation to the play example.
-- Add `Launch::via` and an independent launcher example. Pass child variables to UMU or a custom launcher.
-- Resolve the selected prefix user's local data and check a list of process names without accessing a game folder.
-- Share client observation with external launchers through `Handoff` and resume it after restart.
-- Bind a single launch attempt to an application dispatch ID and inspect the target before authorization.
+- Discover games in selected folders, Steam libraries and Windows launcher records.
+  `Game::single` and `Candidate::library` simplify selection. Discovery skips unrelated files.
+- Start games with `Launch::windows`, Steam, `Launch::umu` or a [custom launcher](examples/integration.rs)
+  through `Launch::via`. UMU and custom launchers accept child environment changes.
+- Resolve existing Proton drive mappings and the selected user's roaming and local data folders.
+- Recheck files before launch. The [play example](examples/play.rs) supports read-only `--check`
+  and interactive process observation.
+- Track direct Windows clients by handle. Use the faster process collector on recent Windows x64
+  builds with Tool Help as a fallback. Handle non-UTF-8 names and truncated Linux command lines.
+- Check names without reading a game folder. Bind a launch ID to a selected target and resume
+  external observation with `Handoff`. Ambiguous wrapper exits remain unresolved.

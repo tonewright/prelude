@@ -1,94 +1,71 @@
-# Ownership and lifecycle
+# Installations and sessions
 
-**Status:** built, 2026-12-25. Public types, their owners and the evidence each provides.
+**Status:** built, 2026-12-25. How Prelude finds files and decides whether a game is running.
 
 ## Find the files
 
-1. Use `Game::single` for a single executable or `Game::new` for a starter and a client. Give paths relative
-   to one folder. Use `with_image` for additional names that mean the installation is busy.
-   The caller owns title IDs, arguments, rendering choices, settings and policies.
-2. Use `Game::at` for a recorded folder. `Game::locate` also checks immediate child directories if the folder
-   itself lacks the expected layout. A file in place of a directory counts as a missing layout. Permission
-   errors still surface. Multiple matching children require an explicit choice.
-3. `Steam::roots` takes one or more libraries or clients. `Steam::system` uses common existing locations.
-   Supply `with_app` whenever possible. Inspect both `Survey::games` and `Survey::problems`. Each candidate
-   retains its own app ID and library. Compare `Candidate::library()` with the canonical path of the library
-   the player selected. One Steam client directory may lead to records in several libraries.
-4. On Windows, `records::Records::system` reads Epic and KRLauncher files. The explicit directory methods
-   support relocated folders. Pass the publisher and title key to `records::hoyoplay` and validate a returned
-   path with `Game::at`. Multiple records may refer to the same canonical folder.
+Describe the game once. Use `Game::single` for one executable or `Game::new` for a starter and
+a separate client. Paths are relative to the game root. Use `with_image` for other process names
+that should mark the game busy.
+
+| Starting point | What to call |
+| --- | --- |
+| Known root | `Game::at` checks the expected files there. |
+| Possible parent folder | `Game::locate` checks the root first, then its immediate children. Ask the player to choose if several match. A file in place of a directory counts as missing. Access errors surface separately. |
+| Steam | `Steam::system` searches common locations. `Steam::roots` accepts specific clients or libraries. Filter by app ID with `with_app` when possible. |
+| Windows launcher | `records::Records::system` reads Epic and KRLauncher records. Use the directory methods for relocated records. For HoYoPlay, pass the publisher and title key to `records::hoyoplay` and check the result with `Game::at`. |
+
+See [how to choose a Steam installation](INTEGRATIONS.md#choose-a-steam-installation).
 
 ## Choose a route
 
-The installation describes files. A target adds the execution environment. A route selects the program
-responsible for starting the game. Keeping these choices separate lets an externally managed game remain
-observable without inventing a launch command. A caller can use `Snapshot` on its own.
-
-`Launch::windows` takes the installation directly. `Launch::umu` also takes a prefix and runner.
-`Candidate::launch` binds a Steam manifest to a native Windows target or its default Proton prefix.
-`Launch::new` accepts a separate `Target` and `Route` when the caller already stores those choices.
-Prelude refuses mismatches during preparation. An external route supports observation only.
-For an independent program with a documented command format, use [a launcher adapter](INTEGRATIONS.md).
-The adapter is responsible for connecting the program's arguments to the selected target.
-
-Call `prepare` to examine the command. It performs file and route validation. Spawning that command
-yourself bypasses the activity checks, session tracking and consent handling in `start`.
+- `Install` identifies the game files. `Target` pairs them with Windows or a Proton prefix.
+- `Route` selects who starts the game. `Launch::new` accepts a target and route and rejects
+  mismatches during preparation. See [launcher options](INTEGRATIONS.md).
+- `prepare()` checks the files and builds a command for inspection. Use `start()` to run it.
+  Spawning the command yourself skips activity checks, consent handling and session tracking.
 
 ## Interpret the evidence
 
-| Observation | Result |
+Prelude compares lowercased executable names. A match can come from another installation or prefix.
+An empty scan means Prelude checked all visible processes and found no matching name.
+
+| What Prelude sees | Activity |
 | --- | --- |
-| Any configured image is visible | `Running`, possibly a wrapper or another installation |
-| Observation incomplete and no match visible | `Unknown` |
-| No match in a successful scan, directly owned Windows client | `Running` until the handle signals exit, then `Idle`. A handle query failure gives `Unknown`. |
-| No match, dispatcher still active, client never seen | `Starting` |
-| No match, dispatcher exited, client never seen | `Unknown` |
-| No match in a successful scan after the client was seen | `Idle` |
-| Successful plain snapshot with no match or session context | `Idle` |
+| Any matching name, including a wrapper | `Running` |
+| Incomplete scan without a match | `Unknown` |
+| Empty scan, direct Windows client handle | `Running` until exit, then `Idle`. A failed handle query gives `Unknown`. |
+| Empty scan after seeing a distinct client | `Idle` |
+| Empty scan, client never seen, launcher still running | `Starting` |
+| Empty scan, client never seen, launcher exited or external | `Unknown` |
+| Empty snapshot with no launch history | `Idle` |
 
-A successful direct Windows start gives Prelude a handle to the client, even when it exits between scans.
-For wrappers, Steam, UMU and Windows shell starts, Prelude tracks whether the client has ever appeared by
-name. Seeing only a separate starter cannot establish handoff. If `Play.exe` starts `bin/Play.exe`, both
-names count as activity but neither proves which file ran. After the wrapper exits, an empty scan stays
-`Unknown`. Use a single executable description only when the game really starts directly.
+Only a direct Windows client handle can prove that a client exited between scans.
+If `Play.exe` starts `bin/Play.exe`, the shared name cannot prove which process ran.
+A later empty scan leaves that launch unresolved.
 
-Matching uses lowercased image names. Concurrent installations and multiple prefixes can be
-indistinguishable. A dispatcher ID identifies the child started by Prelude.
-`dispatcher_exit` polls it. `wait_dispatcher` blocks until it exits. Neither proves game completion.
+`dispatcher_exit` polls the program Prelude started. `wait_dispatcher` blocks until that program
+exits. A wrapper can exit before the game appears or outlive it. Keep polling the session.
+Use `terminate_client` only for a direct Windows client and only with the user's permission.
 
-Keep the receipt until the request is resolved. Dropping it leaves the child alone. On Unix an early drop
-attempts to start one waiting thread to reap a still-running dispatcher. Normal polling or waiting reaps it
-without a thread. If the OS cannot create a thread, the child may remain unreaped until its parent exits.
-After explicit user confirmation, `terminate_client` can forcibly end a direct Windows
-client by its owned handle. All other shutdown belongs to the game or launcher.
+Dropping a session leaves its child running. On Unix, normal polling or waiting reaps the child.
+An early drop tries to start a waiting thread. If thread creation fails, the child may remain
+unreaped until its parent exits.
 
 ## Resume observation after a restart
 
-`Handoff` is the same decision logic used by `Session::observe`. It records one fact per dispatch,
-whether a scan has ever seen the distinct client name. Give it the same game and fresh snapshot each
-time. Save `seen_client()` with the dispatch ID. Restore it only for that dispatch. A launcher's exit,
-a timeout or the starter's name alone cannot set this flag.
+For a standalone launch, use `Session::observe`. If another process may take over, keep **one**
+[`Handoff` per launch](INTEGRATIONS.md#when-another-tool-already-owns-startup).
 
-A durable owner should use `Handoff::observe_session` while it has a live Prelude session, then
-`Handoff::observe` after a restart or if another program dispatched the game. The former polls the
-dispatcher and can use a direct Windows client handle. The latter uses only visible processes and
-saved evidence. A handle cannot be reconstructed from a PID. Choose one history for the entire
-operation. `Session::observe` tracks its own history for standalone applications. Calling it separately
-cannot add evidence to a durable owner's handoff.
+1. Check `Launch::target` against the selected game and prefix. Save a fresh, private dispatch ID.
+   `Launch::bind` attaches it to one attempt. `start` consumes the bound request.
+2. Check `Session::binding` and `Session::target` before accepting observations.
+   Use `Handoff::observe_session` while you have the session. Calling `Session::observe` separately
+   would create a second history.
+3. Save `seen_client()` with that ID. After a restart, restore it with `Handoff::resume` and use
+   `Handoff::observe`. A PID cannot restore the original handle. Never infer a sighting from a
+   timeout or a wrapper exit.
 
-Use `Launch::target` to check the selected installation and prefix, then `Launch::bind` to associate
-a fresh caller-assigned ID with a single attempt. The caller retains the ID for recovery. The bound
-request is consumed by `start`. Only a successful session returns the ID via `Session::binding`.
-Check `Session::target` against the original selection before accepting evidence. The ID is a correlation label. Prelude has no authority to validate or revoke it. Keep it private,
-start immediately, and destroy outstanding requests before abandoning an operation.
-
-## What stays in the caller
-
-Serialize competing requests and persist pending state if several processes can initiate Play. Decide how
-to present ambiguity, reconcile launches across restarts and handle sandbox visibility. Discovery and process
-observation are synchronous. Run filesystem work off the UI thread. Changes to game files, deployment, IPC,
-configuration and logs belong to the embedding application.
-
-One library keeps the target and session rules shared. The platform modules own OS details. Add a new route
-when it has distinct validation and lifecycle rules. An external launcher that already handles startup can
-keep using process observation without any new dependency.
+Your application must serialize starts, persist pending requests and discard unused bound requests
+before abandoning a launch. Prelude cannot revoke IDs. Run synchronous discovery and process scans
+off the UI thread.
