@@ -6,9 +6,6 @@ On Linux your launcher runs natively and the game runs through Proton.
 Choose [Windows, Steam, UMU or a custom launcher](docs/INTEGRATIONS.md). If another program
 already starts the game, [track it](#track-the-game) without starting a second copy.
 
-**Unreleased.** [Live checks](docs/COMPATIBILITY.md#before-claiming-live-compatibility)
-are pending for Steam, UMU and Windows consent.
-
 ## Try it without a game
 
 With Rust 1.95 and a native linker, run the [launcher example](examples/integration.rs).
