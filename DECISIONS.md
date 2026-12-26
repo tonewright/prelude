@@ -1,10 +1,8 @@
 # Prelude documentation
 
-**Status:** built, 2026-12-25. Guides and design decisions.
-
 | Document | Subject |
 | --- | --- |
-| [Readme](README.md) | Read-only discovery, startup and watching a session |
+| [Readme](README.md) | Install Prelude, find a game and track a launch |
 | [Boundaries](docs/BOUNDARIES.md) | Installation, environment, route and session ownership |
 | [Integrations](docs/INTEGRATIONS.md) | Launch from an existing manager or add a new launcher command |
 | [Compatibility](docs/COMPATIBILITY.md) | Platform contracts and acceptance checks |

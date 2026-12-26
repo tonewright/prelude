@@ -1,7 +1,5 @@
 # Integrate a launcher
 
-**Status:** built, 2026-12-25. Examples use test programs on Windows and Linux.
-
 Choose one program to start the game.
 
 | Who starts it? | Prelude API |
@@ -53,10 +51,13 @@ tail, consent fallback and forced client termination are unavailable through `vi
 A Steam client can manage several libraries. Check both matches and errors.
 
 ```rust,no_run
-use prelude_launch::{Game, Steam};
+use prelude_launch::{Activity, Game, Snapshot, Steam};
 
 fn main() -> std::io::Result<()> {
     let game = Game::new("Start.exe", "Bin/Client.exe")?;
+    if Snapshot::capture().activity(&game) != Activity::Idle {
+        return Err(std::io::Error::other("cannot confirm the game is idle"));
+    }
     let survey = Steam::system().discover(&game);
     for candidate in survey.games() {
         println!("{}  {}", candidate.app_id(), candidate.install().root().display());
@@ -121,16 +122,18 @@ After dispatch, track that gap with `Handoff`. Save the client sighting with the
 ```rust
 use prelude_launch::{Activity, Game, Handoff, Snapshot};
 
-let game = Game::new("Start.exe", "bin/Client.exe")?;
-let mut launch = Handoff::new();
-let empty = Snapshot::from_names([] as [&str; 0]);
-assert_eq!(launch.observe(&game, &empty), Activity::Unknown);
-let running = Snapshot::from_names(["Client.exe"]);
-assert_eq!(launch.observe(&game, &running), Activity::Running);
+fn main() -> std::io::Result<()> {
+    let game = Game::new("Start.exe", "bin/Client.exe")?;
+    let mut launch = Handoff::new();
+    let empty = Snapshot::from_names([] as [&str; 0]);
+    assert_eq!(launch.observe(&game, &empty), Activity::Unknown);
+    let running = Snapshot::from_names(["Client.exe"]);
+    assert_eq!(launch.observe(&game, &running), Activity::Running);
 
-let mut resumed = Handoff::resume(launch.seen_client());
-assert_eq!(resumed.observe(&game, &empty), Activity::Idle);
-# Ok::<(), std::io::Error>(())
+    let mut resumed = Handoff::resume(launch.seen_client());
+    assert_eq!(resumed.observe(&game, &empty), Activity::Idle);
+    Ok(())
+}
 ```
 
 If you also have a Prelude session, use `handoff.observe_session(&mut session, &snapshot)`

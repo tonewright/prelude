@@ -1,6 +1,6 @@
 # Platform support
 
-**Status:** partly built, 2026-12-25. Windows and Linux x64 tests use local programs and simulated launchers.
+Windows and Linux x64 tests use local programs and simulated launchers.
 
 ## Windows
 

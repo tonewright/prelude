@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.95"
 description = "Discover installations, resolve Proton paths and launch games on Windows and Linux"
 license = "GPL-3.0-or-later"
+repository = "https://github.com/tonewright/prelude"
 readme = "README.md"
 keywords = ["launcher", "proton", "steam", "windows", "linux"]
 categories = ["os", "games"]

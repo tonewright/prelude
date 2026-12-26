@@ -5,6 +5,7 @@
 
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -32,4 +33,14 @@ with TemporaryDirectory(prefix="prelude example ") as folder:
     output = subprocess.check_output(args, cwd=root, text=True)
     if str(runner) not in output or str(game / "Start.exe") not in output:
         raise SystemExit("The README command did not select the expected runner and game")
-    print("README launch check passed")
+
+    # Each example sees its own name in the process list, even with no installation.
+    for example, argv in [("discover", ["Probe.exe"]),
+                          ("play", ["--check", "Probe.exe", "Probe.exe", str(home / "absent"), "windows"])]:
+        subprocess.run(["cargo", "build", "--locked", "--example", example, "--target-dir", str(home / "build")],
+                       cwd=root, check=True)
+        probe = shutil.copy(home / "build/debug/examples" / example, home / "Probe.exe")
+        result = subprocess.run([probe, *argv], text=True, capture_output=True)
+        if result.returncode == 0 or "cannot confirm the game is idle" not in result.stderr:
+            raise SystemExit(f"{example} did not reject a running game before discovery")
+    print("README launch and activity checks passed")

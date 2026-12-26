@@ -3,7 +3,7 @@
 
 //! List matching Steam and Windows launcher records without starting a program.
 
-use prelude_launch::{Game, Steam};
+use prelude_launch::{Activity, Game, Snapshot, Steam};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
@@ -17,6 +17,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         [starter, client] | [starter, client, _] => Game::new(starter, client)?,
         _ => return Err(USAGE.into()),
     };
+    if Snapshot::capture().activity(&game) != Activity::Idle {
+        return Err("cannot confirm the game is idle".into());
+    }
     let mut steam = Steam::system();
     if let Some(app) = args.get(2) {
         steam = steam.with_app(app.parse()?);

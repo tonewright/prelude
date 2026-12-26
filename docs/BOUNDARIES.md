@@ -1,12 +1,12 @@
 # Installations and sessions
 
-**Status:** built, 2026-12-25. How Prelude finds files and decides whether a game is running.
-
 ## Find the files
 
 Describe the game once. Use `Game::single` for one executable or `Game::new` for a starter and
 a separate client. Paths are relative to the game root. Use `with_image` for other process names
 that should mark the game busy.
+
+Check `Snapshot::capture().activity(&game)` before looking up files. Proceed only on `Idle`.
 
 | Starting point | What to call |
 | --- | --- |

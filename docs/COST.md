@@ -1,6 +1,6 @@
 # Discovery and process benchmarks
 
-**Status:** built, 2026-12-25. Local release builds on Windows x64 and Ubuntu x64 under WSL.
+Measured on 2026-12-25 with release builds on Windows x64 and Ubuntu x64 under WSL.
 
 **Capture one snapshot per refresh.** Reuse it across games. A lookup checks a sorted list of
 lowercased names in memory. `start()` takes fresh snapshots before and after preparation.

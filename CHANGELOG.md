@@ -1,9 +1,8 @@
 # Changelog
 
-**Status:** record, 2026-12-25. User-visible changes by release.
-
 ## Unreleased
 
+- The discovery and play examples check for an idle game before inspecting files.
 - Discover games in selected folders, Steam libraries and Windows launcher records.
   `Game::single` and `Candidate::library` simplify selection. Discovery skips unrelated files.
 - Start games with `Launch::windows`, Steam, `Launch::umu` or a [custom launcher](examples/integration.rs)

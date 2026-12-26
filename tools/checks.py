@@ -43,8 +43,7 @@ index = (ROOT / "DECISIONS.md").read_text(encoding="utf-8")
 for doc in [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]:
     text = doc.read_text(encoding="utf-8")
     if doc.name != "AGENTS.md":
-        check(doc, re.match(r"# [^\n]+\n\n\*\*Status:\*\* (built|partly built|design|record|superseded), "
-                            r"\d{4}-\d\d-\d\d\. [^\n]{1,275}\n", text), "missing status and date")
+        check(doc, re.match(r"# [^\n]+\n\n", text), "start with a title")
     if doc.name != "DECISIONS.md":
         check(doc, f"({doc.relative_to(ROOT).as_posix()})" in index, "missing from DECISIONS.md")
     check(doc, len(text) <= 24000, "over 24000 characters")

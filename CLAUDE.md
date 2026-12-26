@@ -1,7 +1,5 @@
 # Working on Prelude
 
-**Status:** built, 2026-12-25. Repository guide for contributors and agents.
-
 Read [ownership and sessions](docs/BOUNDARIES.md) and [contributing](CONTRIBUTING.md) first.
 
 - Keep one public library and one implementation per task. Discovery is read-only.

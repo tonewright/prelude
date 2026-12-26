@@ -1,7 +1,5 @@
 # Security
 
-**Status:** built, 2026-12-25. Trust requirements for launchers using Prelude.
-
 ## Before launch
 
 - Let the user select trusted installations, programs and prefixes. Treat store records as hints.
@@ -21,5 +19,6 @@ resolve it before retrying.
 
 ## Report a vulnerability
 
-Use the repository host's private reporting channel or ask the maintainer for a private contact.
+Use **Security → Report a vulnerability** on GitHub. If unavailable, ask the maintainer for
+a private contact without posting details in an issue.
 Include the revision, platform and a minimal example without personal paths or credentials.

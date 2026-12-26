@@ -1,7 +1,5 @@
 # Contributing to Prelude
 
-**Status:** built, 2026-12-25. Local checks and commit conventions.
-
 Use the pinned Rust toolchain, a native linker and Python 3.10+ on Windows or Linux x64.
 Set `RUSTDOCFLAGS` to `-D warnings`. On Linux use `python3` and a filesystem that supports
 symlinks, executable files and colons in filenames. Tests use disposable files.
@@ -17,7 +15,8 @@ cargo package --locked
 ```
 
 Run `cargo package` from a clean checkout. On Linux also run `python3 tools/check_play.py`
-to verify the README's UMU command. For performance changes, [benchmark](docs/COST.md)
+to check the README's UMU command and how the examples handle a running game.
+For performance changes, [benchmark](docs/COST.md)
 before and after. Complete the [manual checks](docs/COMPATIBILITY.md#before-claiming-live-compatibility)
 before claiming live support.
 

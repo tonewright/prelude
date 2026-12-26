@@ -26,6 +26,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(USAGE.into());
     };
     let game = Game::new(starter, client)?;
+    if Snapshot::capture().activity(&game) != Activity::Idle {
+        return Err("cannot confirm the game is idle".into());
+    }
     let install = game.at(root)?;
     let request = match (route.as_str(), rest) {
         ("windows", []) => Launch::windows(install),
