@@ -72,16 +72,40 @@ impl Game {
 
     /// Validate both executables in this exact folder, rejecting links that lead outside it.
     pub fn at(&self, root: impl AsRef<Path>) -> io::Result<Install> {
-        let root = root.as_ref().canonicalize()?;
-        let install = Install { root, game: self.clone() };
-        install.validate()?;
-        Ok(install)
+        self.validate_root(root.as_ref().canonicalize()?)
+    }
+
+    pub(crate) fn validate_root(&self, root: PathBuf) -> io::Result<Install> {
+        self.check_files(&root)?;
+        Ok(Install { root, game: self.clone() })
+    }
+
+    fn check_files(&self, root: &Path) -> io::Result<()> {
+        for entry in [Entry::Starter, Entry::Client] {
+            if entry == Entry::Client && self.starter == self.client {
+                break;
+            }
+            let path = root.join(self.path(entry)).canonicalize()?;
+            if !path.starts_with(root) || !path.metadata()?.is_file() {
+                return Err(invalid("executable is not a file inside the installation"));
+            }
+        }
+        Ok(())
     }
 
     /// Try the given folder, then its immediate children. Refuse an ambiguous choice.
     pub fn locate(&self, folder: impl AsRef<Path>) -> io::Result<Install> {
-        let folder = folder.as_ref();
-        match self.at(folder) {
+        self.locate_guarded(folder, |_| Ok(()))
+    }
+
+    /// Hold a caller lease on each canonical root while checking it, including the parent
+    /// while listing children. A refused lease stops the search even for a missing layout.
+    pub fn locate_guarded<G>(
+        &self, folder: impl AsRef<Path>, mut acquire: impl FnMut(&Path) -> io::Result<G>,
+    ) -> io::Result<Install> {
+        let folder = folder.as_ref().canonicalize()?;
+        let _parent = acquire(&folder)?;
+        match self.validate_root(folder.clone()) {
             Err(e) if missing_layout(&e) => {}
             other => return other,
         }
@@ -91,7 +115,12 @@ impl Game {
             if !entry.file_type()?.is_dir() {
                 continue;
             }
-            match self.at(entry.path()) {
+            let root = match entry.path().canonicalize() {
+                Err(e) if missing_layout(&e) => continue,
+                other => other?,
+            };
+            let _child = acquire(&root)?;
+            match self.validate_root(root) {
                 Ok(install) => {
                     if found.replace(install).is_some() {
                         return Err(invalid("multiple installations found, select one folder"));
@@ -154,16 +183,7 @@ impl Install {
 
     /// Check the current files again before use.
     pub fn validate(&self) -> io::Result<()> {
-        for entry in [Entry::Starter, Entry::Client] {
-            if entry == Entry::Client && self.game.starter == self.game.client {
-                break;
-            }
-            let path = self.executable(entry).canonicalize()?;
-            if !path.starts_with(&self.root) || !path.metadata()?.is_file() {
-                return Err(invalid("executable is not a file inside the installation"));
-            }
-        }
-        Ok(())
+        self.game.check_files(&self.root)
     }
 }
 

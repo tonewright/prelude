@@ -76,6 +76,72 @@ fn explicit_steam_app_reports_stale_install_without_creating_a_prefix() {
 }
 
 #[test]
+fn guarded_discovery_never_treats_a_denied_lease_as_a_missing_game() {
+    use std::io::{Error, ErrorKind};
+    let dir = Folder::new();
+    let a = dir.steam(19);
+    let b = dir.steam(20);
+    let game = a.install().game();
+    let root = a.install().root();
+    let mut visits = 0;
+    let survey = Steam::roots([&dir.0]).discover_guarded(game, |path| {
+        assert_eq!(path, root);
+        visits += 1;
+        if visits == 1 { Err(Error::from(ErrorKind::NotFound)) } else { Ok(()) }
+    });
+    assert_eq!(survey.games(), &[b]);
+    assert_eq!(survey.problems().len(), 1);
+    assert!(survey.problems()[0].path.ends_with("appmanifest_19.acf"));
+    let parent = root.parent().unwrap();
+    dir.file("steamapps/common/Other/Test Prelude.exe", "");
+    let error = game.locate_guarded(parent, |path| {
+        if path == root { Err(Error::from(ErrorKind::PermissionDenied)) } else { Ok(()) }
+    }).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+}
+
+#[test]
+fn folder_leases_nest_under_the_parent_and_end_before_the_next_child() {
+    use std::cell::Cell;
+    struct Lease<'a>(&'a Cell<usize>);
+    impl Drop for Lease<'_> {
+        fn drop(&mut self) { self.0.set(self.0.get() - 1); }
+    }
+    let active = Cell::new(0);
+    let dir = Folder::new();
+    dir.file("Other/ignore", "");
+    dir.file("Title/Game.exe", "");
+    let parent = dir.0.canonicalize().unwrap();
+    Game::single("Game.exe").unwrap().locate_guarded(&parent, |path| {
+        assert_eq!(active.get(), usize::from(path != parent));
+        active.set(active.get() + 1);
+        Ok(Lease(&active))
+    }).unwrap();
+    assert_eq!(active.get(), 0);
+}
+
+#[test]
+fn launch_review_distinguishes_game_options_from_launcher_options() {
+    use prelude_launch::{Launch, Route};
+    let dir = Folder::new();
+    let candidate = dir.steam(45);
+    let direct = Launch::windows(candidate.install().clone()).entry(Entry::Client).arg("one two");
+    assert_eq!(direct.selected_entry(), Entry::Client);
+    assert_eq!(direct.game_arguments().unwrap(), ["one two"]);
+    assert!(!direct.requests_consent());
+    let wrapper = Launch::via(direct.target().clone(), "wrapper").arg("one two");
+    assert!(matches!(wrapper.route(), Route::Launcher { .. }));
+    assert!(wrapper.game_arguments().is_none());
+    #[cfg(windows)]
+    {
+        let raw = Launch::windows(candidate.install().clone()).windows_raw("one two").windows_consent();
+        assert!(raw.game_arguments().is_none());
+        assert!(raw.requests_consent());
+        assert!(!wrapper.windows_consent().requests_consent());
+    }
+}
+
+#[test]
 fn missing_root_does_not_hide_a_working_root() {
     let dir = Folder::new();
     let candidate = dir.steam(71);

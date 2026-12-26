@@ -125,6 +125,14 @@ impl Steam {
 
     /// Read libraryfolders.vdf and matching app manifests. Never start Steam or create a prefix.
     pub fn discover(&self, game: &Game) -> Survey {
+        self.discover_guarded(game, |_| Ok(()))
+    }
+
+    /// Acquire a lease per manifest root before validating its files. Refusals appear in
+    /// [Survey::problems]. The caller must renew the lease for later reads.
+    pub fn discover_guarded<G>(
+        &self, game: &Game, mut acquire: impl FnMut(&Path) -> io::Result<G>,
+    ) -> Survey {
         let mut survey = Survey::default();
         let mut libraries = BTreeSet::new();
         let mut scanned = BTreeSet::new();
@@ -187,7 +195,14 @@ impl Steam {
                     }
                 };
                 let root = apps.join("common").join(folder);
-                match game.at(&root) {
+                let result = match root.canonicalize() {
+                    Ok(directory) => {
+                        let Some(_lease) = survey.record(&path, acquire(&directory)) else { continue };
+                        game.validate_root(directory)
+                    }
+                    Err(error) => Err(error),
+                };
+                match result {
                     Ok(install) => survey.games.push(Candidate { app, install, library: library.clone() }),
                     Err(error) if self.apps.is_empty() && crate::game::missing_layout(&error) => {}
                     Err(error) => survey.problems.push(Problem { path: root, error }),

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Hold a caller's read lease during Steam and folder discovery. Inspect the requested route,
+  entry, consent and game arguments before dispatch.
+
 - The discovery and play examples check for an idle game before inspecting files.
 - Discover games in selected folders, Steam libraries and Windows launcher records.
   `Game::single` and `Candidate::library` simplify selection. Discovery skips unrelated files.

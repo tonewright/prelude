@@ -17,6 +17,13 @@ Check `Snapshot::capture().activity(&game)` before looking up files. Proceed onl
 
 See [how to choose a Steam installation](INTEGRATIONS.md#choose-a-steam-installation).
 
+For shared installations, use `Steam::discover_guarded` or `Game::locate_guarded`.
+Acquire a survey-wide lease first if even resolving directory names needs protection.
+The callback runs after canonicalization and before Prelude checks the executables.
+Return a read guard or an error. Folder searches hold the parent's guard while checking
+children. Steam reports refusals in `Survey::problems`. Acquire your own guard around
+`Game::at` for a known root and renew it before reading any result.
+
 ## Choose a route
 
 - `Install` identifies the game files. `Target` pairs them with Windows or a Proton prefix.
@@ -24,6 +31,9 @@ See [how to choose a Steam installation](INTEGRATIONS.md#choose-a-steam-installa
   mismatches during preparation. See [launcher options](INTEGRATIONS.md).
 - `prepare()` checks the files and builds a command for inspection. Use `start()` to run it.
   Spawning the command yourself skips activity checks, consent handling and session tracking.
+- Review `route()`, `selected_entry()` and `requests_consent()` alongside that command.
+  `game_arguments()` returns the tokens supplied to Windows or UMU. For Steam, custom
+  launchers and raw Windows tails, require separate evidence of the effective options.
 
 ## Interpret the evidence
 

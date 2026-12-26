@@ -153,6 +153,34 @@ impl Launch {
         &self.target
     }
 
+    /// The program selection, including the Steam candidate for Steam starts.
+    pub fn route(&self) -> &Route {
+        &self.route
+    }
+
+    /// Requested entry point. Steam and custom launchers control the eventual client.
+    pub fn selected_entry(&self) -> Entry {
+        self.entry
+    }
+
+    /// Exact game argument tokens for direct and UMU starts. A launcher may supply its
+    /// own options. A raw Windows command tail has no authoritative tokenization.
+    pub fn game_arguments(&self) -> Option<&[OsString]> {
+        #[cfg(windows)]
+        if self.raw.is_some() {
+            return None;
+        }
+        matches!(self.route, Route::Windows | Route::Umu(_)).then_some(&self.args)
+    }
+
+    /// Whether this request permits a Windows consent prompt.
+    pub fn requests_consent(&self) -> bool {
+        #[cfg(windows)]
+        { self.consent && matches!(self.route, Route::Windows) }
+        #[cfg(not(windows))]
+        { false }
+    }
+
     /// Bind one attempt to a fresh caller-assigned ID. The ID never enters the child command.
     pub fn bind(self, id: String) -> BoundLaunch {
         BoundLaunch { request: self, id }
@@ -343,7 +371,7 @@ impl Launch {
         idle(game)?;
         #[cfg(windows)]
         let child = crate::windows::spawn(
-            &mut cmd, self.consent && matches!(self.route, Route::Windows), self.raw.as_deref(),
+            &mut cmd, self.requests_consent(), self.raw.as_deref(),
         )?;
         #[cfg(not(windows))]
         let child = cmd.spawn().map_err(LaunchError::Spawn)?;
