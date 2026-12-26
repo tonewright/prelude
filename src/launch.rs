@@ -130,19 +130,19 @@ pub struct Launch {
 #[must_use = "call start to dispatch the bound launch"]
 pub struct BoundLaunch {
     request: Launch,
-    id: String,
+    binding: crate::session::Binding,
 }
 
 impl BoundLaunch {
     /// Save this ID before dispatch if recovery must survive the loss of the session.
     pub fn binding(&self) -> &str {
-        &self.id
+        &self.binding.id
     }
 
     /// Consume the request. An uncertain outcome must be reconciled by the dispatch owner.
     pub fn start(self) -> Result<Session, LaunchError> {
         let mut session = self.request.start()?;
-        session.binding = Some(crate::session::Binding(self.id));
+        session.binding = Some(self.binding);
         Ok(session)
     }
 }
@@ -183,7 +183,13 @@ impl Launch {
 
     /// Bind one attempt to a fresh caller-assigned ID. The ID never enters the child command.
     pub fn bind(self, id: String) -> BoundLaunch {
-        BoundLaunch { request: self, id }
+        BoundLaunch { request: self, binding: crate::session::Binding { id, tag: None } }
+    }
+
+    /// Carry a private attempt tag into the resulting session. Sharing the recovery ID alone
+    /// then gives no evidence that a session came from this request.
+    pub fn bind_tagged(self, id: String, tag: String) -> BoundLaunch {
+        BoundLaunch { request: self, binding: crate::session::Binding { id, tag: Some(tag) } }
     }
 
     /// Start a selected installation directly on Windows.

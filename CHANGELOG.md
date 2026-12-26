@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Carry a private attempt tag separately from a session's recovery ID.
+
 - Hold a caller's read lease during Steam and folder discovery. Inspect the requested route,
   entry, consent and game arguments before dispatch.
 

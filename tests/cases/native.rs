@@ -28,10 +28,12 @@ fn native_start_preserves_directory_and_detects_a_real_child() {
     let request = Launch::windows(game.at(&dir.0).unwrap())
         .entry(prelude_launch::Entry::Client)
         .arg("--ignored").arg("--exact").arg("native::child_process")
-        .arg("--skip").arg("two words ü").bind("dispatch-id".into());
+        .arg("--skip").arg("two words ü").bind_tagged("dispatch-id".into(), "attempt-only".into());
     assert_eq!(request.binding(), "dispatch-id");
     let mut session = request.start().unwrap();
     assert_eq!(session.binding(), Some("dispatch-id"));
+    assert_eq!(session.binding_tag(), Some("attempt-only"));
+    assert!(!format!("{session:?}").contains("attempt-only"));
     assert_eq!(session.target().install().root(), dir.0.canonicalize().unwrap());
     assert!(!format!("{session:?}").contains("dispatch-id"));
     assert!(session.wait_dispatcher().unwrap().success());

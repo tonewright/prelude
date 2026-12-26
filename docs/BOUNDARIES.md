@@ -68,7 +68,9 @@ For a standalone launch, use `Session::observe`. If another process may take ove
 [`Handoff` per launch](INTEGRATIONS.md#when-another-tool-already-owns-startup).
 
 1. Check `Launch::target` against the selected game and prefix. Save a fresh, private dispatch ID.
-   `Launch::bind` attaches it to one attempt. `start` consumes the bound request.
+   `Launch::bind` attaches it to one attempt. With `bind_tagged`, also supply a fresh
+   private value and check `Session::binding_tag` before using handle evidence. This
+   distinguishes attempts even if a caller reuses the recovery ID. `start` consumes the request.
 2. Check `Session::binding` and `Session::target` before accepting observations.
    Use `Handoff::observe_session` while you have the session. Calling `Session::observe` separately
    would create a second history.

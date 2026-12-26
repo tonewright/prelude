@@ -3,7 +3,7 @@
 | Document | Subject |
 | --- | --- |
 | [Readme](README.md) | Install Prelude, find a game and track a launch |
-| [Boundaries](docs/BOUNDARIES.md) | Guarded discovery, route review and session ownership |
+| [Boundaries](docs/BOUNDARIES.md) | Guarded discovery, route review and session identity |
 | [Integrations](docs/INTEGRATIONS.md) | Launch from an existing manager or add a new launcher command |
 | [Compatibility](docs/COMPATIBILITY.md) | Platform contracts and acceptance checks |
 | [Cost](docs/COST.md) | Measuring discovery and observation |

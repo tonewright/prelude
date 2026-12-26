@@ -34,7 +34,12 @@ impl Session {
 
     /// Correlation ID supplied by [crate::Launch::bind], if this was a bound start.
     pub fn binding(&self) -> Option<&str> {
-        self.binding.as_ref().map(|binding| binding.0.as_str())
+        self.binding.as_ref().map(|binding| binding.id.as_str())
+    }
+
+    /// Private attempt tag supplied by [crate::Launch::bind_tagged], kept out of the command.
+    pub fn binding_tag(&self) -> Option<&str> {
+        self.binding.as_ref()?.tag.as_deref()
     }
 
     /// The installation and environment selected at dispatch, available without filesystem reads.
@@ -96,7 +101,10 @@ impl Session {
     }
 }
 
-pub(crate) struct Binding(pub String);
+pub(crate) struct Binding {
+    pub id: String,
+    pub tag: Option<String>,
+}
 
 impl std::fmt::Debug for Binding {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
