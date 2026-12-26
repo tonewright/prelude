@@ -46,7 +46,7 @@ prelude-launch = { git = "https://github.com/tonewright/prelude", rev = "e6a5991
 ```
 
 If you already use [Backline](https://github.com/tonewright/backline), import
-`overtone_deploy::prelude` instead. This keeps both libraries on the same Rust types.
+`backline_deploy::prelude` instead. This keeps both libraries on the same Rust types.
 
 This Windows example checks activity before inspecting either executable.
 For a single executable, use `Game::single("Game.exe")?`.
