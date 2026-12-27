@@ -16,9 +16,11 @@
 ## Design decisions
 
 - One crate shares launch and observation rules across platforms. Linux uses the standard library.
-  Windows also uses `windows-sys` and `serde_json`.
+  Windows also uses `windows-sys`, `serde_json` and its `serde_core` visitor API.
 - Applications own title IDs, settings, deployment and IPC. Keeping the catalog outside Prelude
   lets publishers change game layouts without requiring a library release.
+- [One-level discovery](docs/BOUNDARIES.md#search-one-level-below-a-store-record) is
+  opt-in for Steam and Epic. A nested match cannot authorize an app-ID-only launch.
 - Use installed Steam and UMU runners. Custom command adapters live in the caller, so they can
   change independently. Observation also works without a launch command.
 - A direct Windows handle can catch a short-lived client. A wrapper's exit alone leaves the launch

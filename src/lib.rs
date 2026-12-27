@@ -26,6 +26,7 @@ struct Readme;
 #[doc = include_str!("../docs/INTEGRATIONS.md")]
 struct Integrations;
 
+mod discovery;
 mod game;
 mod handoff;
 mod launch;
@@ -48,13 +49,14 @@ pub use shell::roaming;
 #[cfg(windows)]
 pub mod records;
 
+pub use discovery::{Problem, Search};
 pub use game::{Entry, Game, Install, Target};
 pub use handoff::Handoff;
 pub use launch::{BoundLaunch, Launch, LaunchError, Route, Umu};
 pub use observe::{Activity, Snapshot};
 pub use prefix::{GuestPath, Prefix};
 pub use session::Session;
-pub use steam::{Candidate, Problem, Steam, Survey};
+pub use steam::{Candidate, Steam, Survey};
 
 use std::io;
 

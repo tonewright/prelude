@@ -17,12 +17,43 @@ Check `Snapshot::capture().activity(&game)` before looking up files. Proceed onl
 
 See [how to choose a Steam installation](INTEGRATIONS.md#choose-a-steam-installation).
 
-For shared installations, use `Steam::discover_guarded` or `Game::locate_guarded`.
+For shared installations use `Game::at_guarded`, `Game::locate_guarded` or
+`Steam::discover_guarded`. On Windows use `Records::system_guarded`,
+`epic_in_guarded` or `kuro_in_guarded`.
 Acquire a survey-wide lease first if even resolving directory names needs protection.
 The callback runs after canonicalization and before Prelude checks the executables.
 Return a read guard or an error. Folder searches hold the parent's guard while checking
-children. Steam reports refusals in `Survey::problems`. Acquire your own guard around
-`Game::at` for a known root and renew it before reading any result.
+children. Each guard must cover the executable paths beneath that root, including internal
+links. Steam and Windows record surveys report refused guards in their problems lists.
+Renew the guard before reading any result. Manifest reads happen before the callback.
+
+## Search one level below a store record
+
+Steam and Epic check the recorded directory by default. Choose `Search::OneLevel` when
+the store may have installed a launcher with the game in a separate subfolder.
+
+```rust
+use prelude_launch::{Game, Search, Steam};
+
+let game = Game::single("Title.exe")?;
+let steam = Steam::roots(["library"]).with_search(Search::OneLevel);
+let survey = steam.discover(&game);
+#[cfg(windows)]
+{
+    let mut records = prelude_launch::records::Records::default();
+    records.epic_in_with(&game, std::path::Path::new("Manifests"), Search::OneLevel);
+}
+# Ok::<(), std::io::Error>(())
+```
+
+A direct match wins. Otherwise only one matching immediate child qualifies. Linked
+child directories are skipped. Multiple matches or no match produce a problem for
+that record. Filter Steam by app ID when possible to avoid checking unrelated games.
+KRLauncher keeps its existing one-level search and skips unrelated layouts.
+
+Use `Candidate::is_nested()` to distinguish a nested Steam match. Steam accepts an app
+ID and cannot select a specific child directory. Prelude refuses Steam dispatch for
+these results. A separately selected launcher must verify its own target and prefix.
 
 ## Choose a route
 

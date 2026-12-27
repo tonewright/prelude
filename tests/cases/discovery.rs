@@ -175,3 +175,62 @@ fn a_file_in_place_of_a_directory_does_not_hide_a_nested_installation() {
     let install = game.locate(&folder.0).unwrap();
     assert!(install.root().ends_with("Title"));
 }
+
+#[test]
+fn guarded_exact_lookup_propagates_refusal_before_checking_files() {
+    let dir = Folder::new();
+    let error = Game::single("App.exe").unwrap().at_guarded(&dir.0, |root| {
+        assert_eq!(root, dir.0.canonicalize().unwrap());
+        Err::<(), _>(std::io::ErrorKind::PermissionDenied.into())
+    }).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+}
+
+#[test]
+fn steam_subfolders_are_opt_in_unique_and_bound_to_the_recorded_parent() {
+    use prelude_launch::{LaunchError, Search};
+    let dir = Folder::new();
+    let game = Game::single("App.exe").unwrap();
+    let manifest = "steamapps/appmanifest_35.acf";
+    dir.file(manifest, r#""AppState" { "appid" "35" "installdir" "Container" }"#);
+    let base = "steamapps/common/Container";
+    let nested = dir.file(&format!("{base}/Title/App.exe"), "");
+    let root = dir.0.join(base).canonicalize().unwrap();
+    let store = Steam::roots([&dir.0]);
+    assert!(store.discover(&game).games().is_empty());
+    let store = store.with_search(Search::OneLevel);
+    let mut visits = Vec::new();
+    let survey = store.discover_guarded(&game, |path| {
+        visits.push(path.to_owned());
+        Ok(())
+    });
+    let child = root.join("Title");
+    assert_eq!(visits, [root.as_path(), child.as_path()]);
+    assert!(survey.problems().is_empty());
+    let [candidate] = survey.games() else { panic!("expected one nested game") };
+    assert_eq!(candidate.install().root(), child);
+    let denied = store.discover_guarded(&game, |path| {
+        if path == child { Err(std::io::ErrorKind::NotFound.into()) } else { Ok(()) }
+    });
+    assert!(denied.games().is_empty());
+    assert_eq!(denied.problems().len(), 1);
+    #[cfg(target_os = "linux")]
+    super::proton::prefix(&dir, "steamapps/compatdata/35/pfx");
+    let launch = candidate.launch(dir.file("Steam.exe", "")).unwrap();
+    assert!(candidate.is_nested());
+    assert!(matches!(launch.prepare(), Err(LaunchError::Unsupported(_))));
+    let other = dir.file(&format!("{base}/Other/App.exe"), "");
+    let ambiguous = store.discover(&game);
+    assert!(ambiguous.games().is_empty());
+    assert_eq!(ambiguous.problems().len(), 1);
+    let direct = dir.file(&format!("{base}/App.exe"), "");
+    assert_eq!(store.discover(&game).games()[0].install().root(), root);
+    for file in [direct, nested, other] {
+        fs::remove_file(file).unwrap();
+    }
+    dir.file(&format!("{base}/Other/TooDeep/App.exe"), "");
+    let missing = store.discover(&game);
+    assert!(missing.games().is_empty());
+    assert_eq!(missing.problems().len(), 1);
+    assert!(matches!(launch.prepare(), Err(LaunchError::Unsupported(_))));
+}

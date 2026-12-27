@@ -314,6 +314,9 @@ impl Launch {
                 if self.entry != Entry::Starter || !self.args.is_empty() {
                     return Err(Unsupported("Steam controls its own entry and launch options"));
                 }
+                if candidate.is_nested() {
+                    return Err(Unsupported("Steam cannot select a nested installation by app ID"));
+                }
                 candidate.verify(&self.target).map_err(Invalid)?;
                 let mut cmd = trusted_program(program).map_err(Invalid)?;
                 cmd.arg("-applaunch").arg(candidate.app_id().to_string());
@@ -335,13 +338,7 @@ impl Launch {
             }
         };
         self.apply_environment(&mut command)?;
-        install.validate().map_err(Invalid)?;
-        if let Some(prefix) = prefix {
-            if &Prefix::open(prefix.root()).map_err(Invalid)? != prefix {
-                return Err(Invalid(invalid("prefix mappings changed, select the target again")));
-            }
-            prefix.guest(&exe).map_err(Invalid)?;
-        }
+        self.target.validate().map_err(Invalid)?;
         command.stdin(std::process::Stdio::null());
         Ok(command)
     }

@@ -6,13 +6,14 @@ use std::io;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use crate::{Game, Install, Prefix, Target, game::component, malformed, vdf};
+use crate::{Game, Install, Prefix, Problem, Search, Target, game::component, malformed, vdf};
 
 /// Steam client roots and optional restrictions on title IDs.
 #[derive(Clone, Debug, Default)]
 pub struct Steam {
     roots: Vec<PathBuf>,
     apps: BTreeSet<NonZeroU32>,
+    search: Search,
 }
 
 /// A manifest whose installation matched the supplied executable layout.
@@ -21,6 +22,7 @@ pub struct Candidate {
     app: NonZeroU32,
     install: Install,
     library: PathBuf,
+    nested: bool,
 }
 
 impl Candidate {
@@ -32,6 +34,11 @@ impl Candidate {
     /// The validated files. Multiple candidates may share an installation.
     pub fn install(&self) -> &Install {
         &self.install
+    }
+
+    /// A one-level match supports discovery only. Steam cannot select a child by app ID.
+    pub fn is_nested(&self) -> bool {
+        self.nested
     }
 
     /// Canonical library folder containing the steamapps directory for this record.
@@ -61,7 +68,7 @@ impl Candidate {
         Ok(())
     }
 
-    /// Use Steam with this installation and, on Linux, its existing default prefix.
+    /// Build a Steam request using the default prefix on Linux. Preparation refuses nested matches.
     pub fn launch(&self, program: impl Into<PathBuf>) -> io::Result<crate::Launch> {
         let target = if cfg!(windows) { Target::windows(self.install.clone()) } else { self.proton()? };
         let route = crate::Route::Steam { program: program.into(), candidate: self.clone() };
@@ -72,15 +79,6 @@ impl Candidate {
     pub fn proton(&self) -> io::Result<Target> {
         Ok(Target::proton(self.install.clone(), Prefix::open(self.prefix_path())?))
     }
-}
-
-/// A location that could not be inspected. Other libraries are still searched.
-#[derive(Debug)]
-pub struct Problem {
-    /// Manifest or directory involved.
-    pub path: PathBuf,
-    /// Why the location could not be inspected.
-    pub error: io::Error,
 }
 
 /// Matching installations and nonfatal discovery problems.
@@ -120,6 +118,12 @@ impl Steam {
     /// Restrict discovery to this ID and any others explicitly added.
     pub fn with_app(mut self, id: NonZeroU32) -> Self {
         self.apps.insert(id);
+        self
+    }
+
+    /// Choose how to search each recorded folder. One-level searches also report unmatched records.
+    pub fn with_search(mut self, search: Search) -> Self {
+        self.search = search;
         self
     }
 
@@ -195,17 +199,13 @@ impl Steam {
                     }
                 };
                 let root = apps.join("common").join(folder);
-                let result = match root.canonicalize() {
-                    Ok(directory) => {
-                        let Some(_lease) = survey.record(&path, acquire(&directory)) else { continue };
-                        game.validate_root(directory)
+                let report = !self.apps.is_empty() || self.search == Search::OneLevel;
+                match self.search.recorded(game, &root, report, &mut acquire) {
+                    Ok(Some(crate::discovery::Located { install, nested })) => {
+                        survey.games.push(Candidate { app, install, nested, library: library.clone() });
                     }
-                    Err(error) => Err(error),
-                };
-                match result {
-                    Ok(install) => survey.games.push(Candidate { app, install, library: library.clone() }),
-                    Err(error) if self.apps.is_empty() && crate::game::missing_layout(&error) => {}
-                    Err(error) => survey.problems.push(Problem { path: root, error }),
+                    Ok(None) => {}
+                    Err(error) => survey.problems.push(Problem { path, error }),
                 }
             }
         }

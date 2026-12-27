@@ -253,3 +253,30 @@ fn runner_options_cannot_replace_the_selected_umu_environment() {
     assert!(launched.wait_dispatcher().unwrap().success());
     assert_eq!(fs::read_to_string(dir.0.join("umu-run.args")).unwrap(), "literal text");
 }
+
+#[test]
+fn a_mapped_starter_cannot_hide_an_unmapped_client() {
+    let dir = Folder::new();
+    dir.file("game/boot/Start.exe", "");
+    dir.file("game/bin/Client.exe", "");
+    dir.file("build/proton", "");
+    let game = Game::new("boot/Start.exe", "bin/Client.exe").unwrap();
+    let install = game.at(dir.0.join("game")).unwrap();
+    let env = prefix(&dir, "prefix");
+    let drive = env.root().join("dosdevices/y:");
+    fs::remove_file(&drive).unwrap();
+    symlink(dir.0.join("game/boot"), &drive).unwrap();
+    let selected = Prefix::open(env.root()).unwrap();
+    let umu = Umu::new(dir.file("umu", ""), dir.0.join("build"));
+    let request = Launch::umu(install, selected, umu);
+    assert!(matches!(request.prepare(), Err(LaunchError::Invalid(_))));
+}
+
+#[test]
+fn a_linked_child_cannot_expand_a_store_search() {
+    let dir = Folder::new();
+    dir.file("real/App.exe", "");
+    fs::create_dir(dir.0.join("recorded")).unwrap();
+    symlink(dir.0.join("real"), dir.0.join("recorded/Link")).unwrap();
+    assert!(Game::single("App.exe").unwrap().locate(dir.0.join("recorded")).is_err());
+}

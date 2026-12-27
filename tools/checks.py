@@ -24,7 +24,7 @@ packages = json.loads(subprocess.check_output(command, cwd=ROOT))["packages"]
 check(manifest, len(packages) == 1, "keep a single standalone crate")
 deps = packages[0]["dependencies"]
 check(manifest, all(d["target"] == "cfg(windows)" for d in deps), "keep the portable library dependency-free")
-check(manifest, {d["name"] for d in deps} == {"windows-sys", "serde_json"}, "review Windows dependencies")
+check(manifest, {d["name"] for d in deps} == {"windows-sys", "serde_json", "serde_core"}, "review Windows dependencies")
 check(manifest, all((d["source"] or "").startswith("registry+") for d in deps), "use registry dependencies")
 
 for folder in ("src", "tests", "examples", "benches"):

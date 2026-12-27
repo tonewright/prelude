@@ -84,7 +84,10 @@ impl Prefix {
 
     /// Convert an existing host path using its most specific mapped directory.
     pub fn guest(&self, host: impl AsRef<Path>) -> io::Result<GuestPath> {
-        let path = host.as_ref().canonicalize()?;
+        self.guest_canonical(&host.as_ref().canonicalize()?)
+    }
+
+    pub(crate) fn guest_canonical(&self, path: &Path) -> io::Result<GuestPath> {
         let (letter, root) = self.drives.iter().rev()
             .filter(|(_, dir)| path.starts_with(dir))
             .max_by_key(|(_, dir)| dir.components().count())

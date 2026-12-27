@@ -39,6 +39,8 @@ Use external startup when overrides or sandbox mappings give Steam a different v
 
 - `Prefix::open` requires an existing prefix with `dosdevices/c:` pointing to `drive_c`.
   Reopen it after changing mappings. Supply the guest user explicitly.
+- `Target::validate()` and launch preparation recheck the selected prefix and require
+  guest mappings for both the starter and the client. A single executable is checked once.
 - `guest` picks the most specific mapped directory, then the lowest drive letter on ties.
   `host` resolves the reverse path. Both require existing paths with exact host case.
   Never assume a `Z:` drive.

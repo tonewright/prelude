@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add opt-in one-level discovery for Steam and Epic. Nested Steam matches support
+  inspection only. Exact store lookups remain the default.
+- Support read guards for exact folders and Windows records. Reject duplicate installation
+  fields and incomplete Proton mappings.
 - Keep Linux thread names as busy signals. A truncated or renamed wrapper thread can
   no longer confirm a client sighting on its own.
 

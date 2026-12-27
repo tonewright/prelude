@@ -70,17 +70,7 @@ impl Game {
         }
     }
 
-    /// Validate both executables in this exact folder, rejecting links that lead outside it.
-    pub fn at(&self, root: impl AsRef<Path>) -> io::Result<Install> {
-        self.validate_root(root.as_ref().canonicalize()?)
-    }
-
-    pub(crate) fn validate_root(&self, root: PathBuf) -> io::Result<Install> {
-        self.check_files(&root)?;
-        Ok(Install { root, game: self.clone() })
-    }
-
-    fn check_files(&self, root: &Path) -> io::Result<()> {
+    fn check_files(&self, root: &Path, prefix: Option<&Prefix>) -> io::Result<()> {
         for entry in [Entry::Starter, Entry::Client] {
             if entry == Entry::Client && self.starter == self.client {
                 break;
@@ -89,53 +79,12 @@ impl Game {
             if !path.starts_with(root) || !path.metadata()?.is_file() {
                 return Err(invalid("executable is not a file inside the installation"));
             }
+            if let Some(prefix) = prefix {
+                prefix.guest_canonical(&path)?;
+            }
         }
         Ok(())
     }
-
-    /// Try the given folder, then its immediate children. Refuse an ambiguous choice.
-    pub fn locate(&self, folder: impl AsRef<Path>) -> io::Result<Install> {
-        self.locate_guarded(folder, |_| Ok(()))
-    }
-
-    /// Hold a caller lease on each canonical root while checking it, including the parent
-    /// while listing children. A refused lease stops the search even for a missing layout.
-    pub fn locate_guarded<G>(
-        &self, folder: impl AsRef<Path>, mut acquire: impl FnMut(&Path) -> io::Result<G>,
-    ) -> io::Result<Install> {
-        let folder = folder.as_ref().canonicalize()?;
-        let _parent = acquire(&folder)?;
-        match self.validate_root(folder.clone()) {
-            Err(e) if missing_layout(&e) => {}
-            other => return other,
-        }
-        let mut found = None;
-        for entry in folder.read_dir()? {
-            let entry = entry?;
-            if !entry.file_type()?.is_dir() {
-                continue;
-            }
-            let root = match entry.path().canonicalize() {
-                Err(e) if missing_layout(&e) => continue,
-                other => other?,
-            };
-            let _child = acquire(&root)?;
-            match self.validate_root(root) {
-                Ok(install) => {
-                    if found.replace(install).is_some() {
-                        return Err(invalid("multiple installations found, select one folder"));
-                    }
-                }
-                Err(e) if missing_layout(&e) => {}
-                Err(e) => return Err(e),
-            }
-        }
-        found.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no matching installation"))
-    }
-}
-
-pub(crate) fn missing_layout(error: &io::Error) -> bool {
-    matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory)
 }
 
 pub(crate) fn component(s: &str) -> bool {
@@ -166,6 +115,11 @@ pub struct Install {
 }
 
 impl Install {
+    pub(crate) fn checked(game: &Game, root: PathBuf) -> io::Result<Self> {
+        game.check_files(&root, None)?;
+        Ok(Self { root, game: game.clone() })
+    }
+
     /// Canonical host directory.
     pub fn root(&self) -> &Path {
         &self.root
@@ -183,7 +137,7 @@ impl Install {
 
     /// Check the current files again before use.
     pub fn validate(&self) -> io::Result<()> {
-        self.game.check_files(&self.root)
+        self.game.check_files(&self.root, None)
     }
 }
 
@@ -203,6 +157,15 @@ impl Target {
     /// An installation seen through an existing Proton prefix.
     pub fn proton(install: Install, prefix: Prefix) -> Self {
         Self { install, prefix: Some(prefix) }
+    }
+
+    /// Recheck both executables, prefix mappings and guest visibility before dispatch.
+    pub fn validate(&self) -> io::Result<()> {
+        if let Some(prefix) = self.prefix()
+            && &Prefix::open(prefix.root())? != prefix {
+            return Err(invalid("prefix mappings changed, select the target again"));
+        }
+        self.install.game.check_files(&self.install.root, self.prefix())
     }
 
     /// Files shared by every route to this installation.
