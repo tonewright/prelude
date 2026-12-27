@@ -39,10 +39,11 @@ The launcher accepted the request and exited before Prelude saw a client.
 
 ## Library
 
-Replace `COMMIT` with the full Git revision you reviewed.
+Add the tagged release to your project. To pin a specific commit, replace
+`--tag v0.1.0` with `--rev` and the full commit hash.
 
 ```sh
-cargo add prelude-launch --git https://github.com/tonewright/prelude --rev COMMIT
+cargo add prelude-launch --git https://github.com/tonewright/prelude --tag v0.1.0
 ```
 
 If you use [Backline](https://github.com/tonewright/backline), import

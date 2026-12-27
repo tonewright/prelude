@@ -8,7 +8,7 @@
 | [Compatibility](docs/COMPATIBILITY.md) | Platform contracts, process fixtures and acceptance checks |
 | [Cost](docs/COST.md) | Windows and WSL benchmarks for discovery, preparation and observation |
 | [Security](SECURITY.md) | Trusted input and reporting |
-| [Changes](CHANGELOG.md) | Release record |
+| [Changes](CHANGELOG.md) | Release notes and migration from earlier Git revisions |
 | [Contributing](CONTRIBUTING.md) | Verification and commits |
 | [Repository guide](CLAUDE.md) | Rules for changes |
 | [Agent entry](AGENTS.md) | Guide pointer |
