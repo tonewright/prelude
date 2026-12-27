@@ -4,7 +4,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::{Game, Install, Problem, Search, discovery::missing_layout, game::component, windows::registry};
+use super::{Located, Problem, Search, manifest, missing_layout};
+use crate::{Game, Install, paths::component, platform::registry};
 
 /// Look up a validated absolute installation path recorded by HoYoPlay for a publisher and title.
 pub fn hoyoplay(publisher: &str, id: &str) -> io::Result<Option<PathBuf>> {
@@ -25,7 +26,7 @@ pub fn kuro(file: &Path) -> io::Result<PathBuf> {
 }
 
 fn path_field(file: &Path, key: &str) -> io::Result<PathBuf> {
-    let text = crate::vdf::read(file)?;
+    let text = manifest::read(file)?;
     let mut input = serde_json::Deserializer::from_str(text.trim_start_matches('\u{feff}'));
     let path = serde_core::Deserializer::deserialize_map(&mut input, Location(key))?;
     input.end()?;
@@ -159,7 +160,7 @@ impl Records {
         paths
     }
 
-    fn check(&mut self, source: PathBuf, result: io::Result<Option<crate::discovery::Located>>) {
+    fn check(&mut self, source: PathBuf, result: io::Result<Option<Located>>) {
         match result {
             Ok(Some(found)) => self.games.push(Match { source, install: found.install }),
             Ok(None) => {}

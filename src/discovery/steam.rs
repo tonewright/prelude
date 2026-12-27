@@ -6,7 +6,8 @@ use std::io;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use crate::{Game, Install, Prefix, Problem, Search, Target, game::component, malformed, vdf};
+use super::{Located, Problem, Search, manifest, vdf};
+use crate::{Game, Install, Prefix, Target, malformed, paths::component};
 
 /// Steam client roots and optional restrictions on title IDs.
 #[derive(Clone, Debug, Default)]
@@ -66,13 +67,6 @@ impl Candidate {
             return Err(crate::invalid("Steam prefix does not match the selected target"));
         }
         Ok(())
-    }
-
-    /// Build a Steam request using the default prefix on Linux. Preparation refuses nested matches.
-    pub fn launch(&self, program: impl Into<PathBuf>) -> io::Result<crate::Launch> {
-        let target = if cfg!(windows) { Target::windows(self.install.clone()) } else { self.proton()? };
-        let route = crate::Route::Steam { program: program.into(), candidate: self.clone() };
-        Ok(crate::Launch::new(target, route))
     }
 
     /// Select this candidate with its existing default prefix.
@@ -147,7 +141,7 @@ impl Steam {
             }
             libraries.insert(root.clone());
             let vdf = root.join("steamapps/libraryfolders.vdf");
-            let entries = match vdf::read(&vdf).and_then(|s| vdf::parse(&s, "libraryfolders")) {
+            let entries = match manifest::read(&vdf).and_then(|s| vdf::parse(&s, "libraryfolders")) {
                 Ok(data) => data,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
                 Err(error) => {
@@ -201,7 +195,7 @@ impl Steam {
                 let root = apps.join("common").join(folder);
                 let report = !self.apps.is_empty() || self.search == Search::OneLevel;
                 match self.search.recorded(game, &root, report, &mut acquire) {
-                    Ok(Some(crate::discovery::Located { install, nested })) => {
+                    Ok(Some(Located { install, nested })) => {
                         survey.games.push(Candidate { app, install, nested, library: library.clone() });
                     }
                     Ok(None) => {}
@@ -214,7 +208,7 @@ impl Steam {
 }
 
 fn install_dir(path: &Path, id: NonZeroU32) -> io::Result<String> {
-    let data = vdf::parse(&vdf::read(path)?, "AppState")?;
+    let data = vdf::parse(&manifest::read(path)?, "AppState")?;
     let folder = vdf::get(&data, "installdir")?;
     if vdf::get(&data, "appid")? != id.to_string() || !component(folder) {
         return Err(malformed("invalid Steam app ID or install directory"));
@@ -225,7 +219,7 @@ fn install_dir(path: &Path, id: NonZeroU32) -> io::Result<String> {
 #[cfg(windows)]
 fn system_roots() -> Vec<PathBuf> {
     let mut roots = vec![];
-    if let Ok(Some(path)) = crate::windows::registry(r"Software\Valve\Steam", "SteamPath") {
+    if let Ok(Some(path)) = crate::platform::registry(r"Software\Valve\Steam", "SteamPath") {
         roots.push(path);
     }
     for key in ["ProgramFiles(x86)", "ProgramFiles"] {

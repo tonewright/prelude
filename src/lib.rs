@@ -29,34 +29,28 @@ struct Integrations;
 mod discovery;
 mod game;
 mod handoff;
+mod install;
 mod launch;
-#[cfg(target_os = "linux")]
-mod linux;
 mod observe;
+mod paths;
+mod platform;
 mod prefix;
 mod session;
-#[cfg(windows)]
-mod shell;
-mod steam;
-mod vdf;
-#[cfg(windows)]
-mod windows;
 
 #[cfg(windows)]
-pub use shell::roaming;
+pub use platform::roaming;
 
-/// Windows publisher and storefront records.
 #[cfg(windows)]
-pub mod records;
+pub use discovery::records;
 
-pub use discovery::{Problem, Search};
-pub use game::{Entry, Game, Install, Target};
+pub use discovery::{Candidate, Problem, Search, Steam, Survey};
+pub use game::{Entry, Game};
+pub use install::{Install, Target};
 pub use handoff::Handoff;
 pub use launch::{BoundLaunch, Launch, LaunchError, Route, Umu};
 pub use observe::{Activity, Snapshot};
 pub use prefix::{GuestPath, Prefix};
 pub use session::Session;
-pub use steam::{Candidate, Steam, Survey};
 
 use std::io;
 

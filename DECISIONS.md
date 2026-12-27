@@ -17,6 +17,9 @@
 
 - One crate shares launch and observation rules across platforms. Linux uses the standard library.
   Windows also uses `windows-sys`, `serde_json` and its `serde_core` visitor API.
+- `Game` describes names and paths. Discovery returns checked `Install` values. A `Target`
+  rechecks the installation and its environment together. Each route builds a command
+  and the platform dispatcher owns the child. `Session` ties it to a target and an attempt.
 - Applications own title IDs, settings, deployment and IPC. Keeping the catalog outside Prelude
   lets publishers change game layouts without requiring a library release.
 - [One-level discovery](docs/BOUNDARIES.md#search-one-level-below-a-store-record) is

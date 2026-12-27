@@ -1,19 +1,12 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use crate::{Activity, Game, Session, Snapshot};
+use crate::{Activity, Game, Session, Snapshot, platform::DispatcherState};
 
 /// Evidence for one dispatched start. Never reuse this state across games or dispatches.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Handoff {
     seen_client: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum DispatcherState {
-    External,
-    Launcher { running: bool },
-    Client { running: Option<bool> },
 }
 
 impl Handoff {
@@ -45,11 +38,9 @@ impl Handoff {
     }
 
     pub(crate) fn update(&mut self, game: &Game, snapshot: &Snapshot, state: DispatcherState) -> Activity {
-        if !self.seen_client && snapshot.client_visible(game) {
-            self.seen_client = true;
-            return Activity::Running;
-        }
-        match snapshot.activity(game) {
+        let (activity, client) = snapshot.for_game(game);
+        self.seen_client |= client;
+        match activity {
             Activity::Running => Activity::Running,
             Activity::Idle => match state {
                 DispatcherState::Client { running: Some(true) } => Activity::Running,

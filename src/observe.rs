@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::io;
 
-use crate::Game;
+use crate::{Game, platform::collect};
 
 /// Observation of the game in the caller's visible process namespace.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +62,13 @@ impl Snapshot {
 
     /// Check every configured name, conservatively across installations and prefixes.
     pub fn activity(&self, game: &Game) -> Activity {
-        self.classify(game.images.iter().any(|name| self.names.contains_key(name)))
+        self.for_game(game).0
+    }
+
+    pub(crate) fn for_game(&self, game: &Game) -> (Activity, bool) {
+        let client = game.client_name().and_then(|name| self.names.get(name));
+        let busy = client.is_some() || game.busy_names().iter().any(|name| self.names.contains_key(name));
+        (self.classify(busy), matches!(client, Some(Evidence::Complete)))
     }
 
     /// Check image basenames without opening an installation. Reuse [Self::activity] for a known game.
@@ -80,10 +86,6 @@ impl Snapshot {
         }
     }
 
-    pub(crate) fn client_visible(&self, game: &Game) -> bool {
-        matches!(game.client_name().and_then(|name| self.names.get(name)), Some(Evidence::Complete))
-    }
-
     pub(crate) fn into_error(self) -> io::Error {
         self.problem.unwrap_or_else(|| io::Error::other("incomplete process survey"))
     }
@@ -96,15 +98,4 @@ impl Snapshot {
     pub(crate) fn add_busy(&mut self, name: &str) {
         self.names.entry(name.to_lowercase()).or_insert(Evidence::BusyOnly);
     }
-}
-
-#[cfg(windows)]
-use crate::windows::collect;
-
-#[cfg(target_os = "linux")]
-use crate::linux::collect;
-
-#[cfg(not(any(windows, target_os = "linux")))]
-fn collect(_: &mut Snapshot) -> io::Result<()> {
-    Err(io::Error::from(io::ErrorKind::Unsupported))
 }

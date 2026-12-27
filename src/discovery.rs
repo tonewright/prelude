@@ -8,6 +8,16 @@ use std::path::{Path, PathBuf};
 
 use crate::{Game, Install, invalid};
 
+mod manifest;
+mod steam;
+mod vdf;
+
+/// Windows publisher and storefront records.
+#[cfg(windows)]
+pub mod records;
+
+pub use steam::{Candidate, Steam, Survey};
+
 /// A location that could not be inspected. Other records are still searched.
 #[derive(Debug)]
 pub struct Problem {

@@ -41,6 +41,7 @@ fn native_start_preserves_directory_and_detects_a_real_child() {
     assert_eq!(fs::read_to_string(dir.0.join("bin/ready")).unwrap(), session.dispatcher_id().to_string());
     let empty = Snapshot::from_names(["Other.exe"]);
     assert_eq!(session.observe(&empty), Activity::Idle);
+    assert!(!session.handoff().seen_client());
     let mut durable = prelude_launch::Handoff::new();
     assert_eq!(durable.observe_session(&mut session, &empty), Activity::Idle);
     assert!(!durable.seen_client());

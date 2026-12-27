@@ -10,6 +10,7 @@ use std::num::NonZeroU32;
 fn rejects_windows_escape_and_device_spellings_on_every_host() {
     for s in ["../Bad.exe", "/root.exe", r"..\Bad.exe", "D:bad.exe", r"\\share\bad.exe",
               "bin//x.exe", "bin/./x.exe", "a.cmd", "AUX.exe", "com1.exe", "app.exe:x.exe",
+              "CoM¹.exe", "lpT3.exe", "conin$.exe", "CONOUT$.EXE",
               "dir. /app.exe", "a\0.exe"] {
         assert!(Game::new(s, "game.exe").is_err(), "{s}");
     }

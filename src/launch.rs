@@ -4,65 +4,15 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
-#[cfg(windows)]
-use crate::shell::Dispatcher;
+use crate::platform::Dispatcher;
+use crate::{Activity, Entry, Game, Install, Prefix, Session, Snapshot, Target};
 
-use crate::{Activity, Candidate, Entry, Game, Install, Prefix, Session, Snapshot, Target, invalid};
+mod route;
 
-/// A caller-selected UMU installation and Proton distribution.
-#[derive(Clone, Debug)]
-pub struct Umu {
-    program: PathBuf,
-    distribution: PathBuf,
-    game_id: Option<String>,
-    store: Option<String>,
-}
-
-impl Umu {
-    /// Use the absolute path of umu-run and an installed Proton directory.
-    pub fn new(program: impl Into<PathBuf>, distribution: impl Into<PathBuf>) -> Self {
-        Self { program: program.into(), distribution: distribution.into(), game_id: None, store: None }
-    }
-
-    /// Set UMU's game identity for title-specific fixes.
-    pub fn game_id(mut self, id: impl Into<String>) -> Self {
-        self.game_id = Some(id.into());
-        self
-    }
-
-    /// Set UMU's storefront identifier.
-    pub fn store(mut self, name: impl Into<String>) -> Self {
-        self.store = Some(name.into());
-        self
-    }
-}
-
-/// Who starts the game. Store discovery does not dictate this choice.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub enum Route {
-    /// Start a Windows executable directly.
-    Windows,
-    /// Ask an existing Steam installation to launch the given app.
-    Steam {
-        /// Absolute path of the trusted Steam client.
-        program: PathBuf,
-        /// A matching Steam manifest. Its ID, root and default prefix are checked again at launch.
-        candidate: Candidate,
-    },
-    /// Use the selected prefix and runner through UMU on Linux.
-    Umu(Umu),
-    /// Ask a trusted launcher using the caller's exact arguments. No game path is appended.
-    Launcher {
-        /// Absolute path of the launcher program.
-        program: PathBuf,
-    },
-    /// Another program owns startup. Observation remains available.
-    External,
-}
+pub use route::{Route, Umu};
 
 /// Why the launch was refused or failed.
 #[derive(Debug)]
@@ -126,24 +76,43 @@ pub struct Launch {
     consent: bool,
 }
 
+pub(crate) struct Binding {
+    id: String,
+    tag: Option<String>,
+}
+
+impl Binding {
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub(crate) fn tag(&self) -> Option<&str> {
+        self.tag.as_deref()
+    }
+}
+
+impl fmt::Debug for Binding {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str("<private>")
+    }
+}
+
 /// One start associated with a caller's dispatch ID. Only the returned session carries that ID.
 #[must_use = "call start to dispatch the bound launch"]
 pub struct BoundLaunch {
     request: Launch,
-    binding: crate::session::Binding,
+    binding: Binding,
 }
 
 impl BoundLaunch {
     /// Save this ID before dispatch if recovery must survive the loss of the session.
     pub fn binding(&self) -> &str {
-        &self.binding.id
+        self.binding.id()
     }
 
     /// Consume the request. An uncertain outcome must be reconciled by the dispatch owner.
     pub fn start(self) -> Result<Session, LaunchError> {
-        let mut session = self.request.start()?;
-        session.binding = Some(self.binding);
-        Ok(session)
+        self.request.dispatch(Some(self.binding))
     }
 }
 
@@ -183,13 +152,13 @@ impl Launch {
 
     /// Bind one attempt to a fresh caller-assigned ID. The ID never enters the child command.
     pub fn bind(self, id: String) -> BoundLaunch {
-        BoundLaunch { request: self, binding: crate::session::Binding { id, tag: None } }
+        BoundLaunch { request: self, binding: Binding { id, tag: None } }
     }
 
     /// Carry a private attempt tag into the resulting session. Sharing the recovery ID alone
     /// then gives no evidence that a session came from this request.
     pub fn bind_tagged(self, id: String, tag: String) -> BoundLaunch {
-        BoundLaunch { request: self, binding: crate::session::Binding { id, tag: Some(tag) } }
+        BoundLaunch { request: self, binding: Binding { id, tag: Some(tag) } }
     }
 
     /// Start a selected installation directly on Windows.
@@ -268,142 +237,35 @@ impl Launch {
     /// Check route, mappings and files and build a command without starting it.
     /// Use start for a fresh observation and revalidation before dispatch.
     pub fn prepare(&self) -> Result<Command, LaunchError> {
-        use LaunchError::{Invalid, Unsupported};
-        let prefix = self.target.prefix();
-        let install = self.target.install();
-        let exe = install.executable(self.entry);
-        let cwd = match self.entry {
-            Entry::Starter => install.root(),
-            Entry::Client => exe.parent().unwrap(),
-        };
-        if self.directory.is_some() && !matches!(self.route, Route::Launcher { .. }) {
-            return Err(Unsupported("only a custom launcher can override its working directory"));
-        }
-        if self.args.iter().any(|a| a.as_encoded_bytes().contains(&0)) {
-            return Err(Invalid(invalid("argument contains a null")));
-        }
-        #[cfg(windows)]
-        if let Some(tail) = &self.raw
-            && (!matches!(self.route, Route::Windows) || !self.args.is_empty() || tail.as_encoded_bytes().contains(&0)) {
-            return Err(Invalid(invalid("raw arguments require a direct Windows start without other arguments")));
-        }
-        let mut command = match &self.route {
-            Route::External => return Err(Unsupported("launch is managed externally")),
-            #[cfg(windows)]
-            Route::Windows if prefix.is_none() => {
-                crate::windows::command(&exe, cwd, &self.args, self.raw.as_deref())
-            }
-            Route::Windows => return Err(Unsupported("direct launch needs a native Windows target")),
-            Route::Steam { .. } | Route::Launcher { .. }
-                if !(cfg!(windows) && prefix.is_none() || cfg!(target_os = "linux") && prefix.is_some()) => {
-                return Err(Unsupported("launcher needs a matching native Windows or Linux Proton target"));
-            }
-            Route::Launcher { program } => {
-                if self.entry != Entry::Starter {
-                    return Err(Unsupported("pass the chosen executable through the launcher's own arguments"));
-                }
-                let dir = self.directory.as_deref().unwrap_or(install.root());
-                if !dir.is_absolute() || !dir.is_dir() {
-                    return Err(Invalid(invalid("expected an absolute launcher working directory")));
-                }
-                let mut cmd = trusted_program(program).map_err(Invalid)?;
-                cmd.current_dir(dir).args(&self.args);
-                cmd
-            }
-            Route::Steam { program, candidate } => {
-                if self.entry != Entry::Starter || !self.args.is_empty() {
-                    return Err(Unsupported("Steam controls its own entry and launch options"));
-                }
-                if candidate.is_nested() {
-                    return Err(Unsupported("Steam cannot select a nested installation by app ID"));
-                }
-                candidate.verify(&self.target).map_err(Invalid)?;
-                let mut cmd = trusted_program(program).map_err(Invalid)?;
-                cmd.arg("-applaunch").arg(candidate.app_id().to_string());
-                cmd
-            }
-            Route::Umu(umu) => {
-                let Some(prefix) = prefix.filter(|_| cfg!(target_os = "linux")) else {
-                    return Err(Unsupported("UMU needs Linux and an existing Proton prefix"));
-                };
-                if !umu.distribution.is_absolute() || !umu.distribution.join("proton").is_file() {
-                    return Err(Invalid(invalid("expected an absolute Proton distribution containing proton")));
-                }
-                let mut cmd = trusted_program(&umu.program).map_err(Invalid)?;
-                cmd.current_dir(cwd).env("WINEPREFIX", prefix.root()).env("PROTONPATH", &umu.distribution);
-                optional(&mut cmd, "GAMEID", umu.game_id.as_deref()).map_err(Invalid)?;
-                optional(&mut cmd, "STORE", umu.store.as_deref()).map_err(Invalid)?;
-                cmd.arg(&exe).args(&self.args);
-                cmd
-            }
-        };
+        self.validate_options()?;
+        let mut command = self.command()?;
         self.apply_environment(&mut command)?;
-        self.target.validate().map_err(Invalid)?;
+        self.target.validate().map_err(LaunchError::Invalid)?;
         command.stdin(std::process::Stdio::null());
         Ok(command)
-    }
-
-    fn apply_environment(&self, command: &mut Command) -> Result<(), LaunchError> {
-        // Windows treats keys case-insensitively. Apply changes in caller order on both platforms.
-        for (key, value) in &self.environment {
-            match self.route {
-                Route::Umu(_) if matches!(key.as_str(), "WINEPREFIX" | "PROTONPATH" | "GAMEID" | "STORE") => {
-                    return Err(LaunchError::Invalid(invalid("use the selected prefix and UMU fields")));
-                }
-                Route::Umu(_) | Route::Launcher { .. } => {}
-                _ => return Err(LaunchError::Unsupported("child variables require UMU or a custom launcher")),
-            }
-            if key.is_empty() || key.contains(['=', '\0'])
-                || value.as_ref().is_some_and(|s| s.as_encoded_bytes().contains(&0)) {
-                return Err(LaunchError::Invalid(invalid("invalid child environment variable")));
-            }
-            match value {
-                Some(value) => command.env(key, value),
-                None => command.env_remove(key),
-            };
-        }
-        Ok(())
     }
 
     /// Check game activity before accessing the installation, revalidate and dispatch.
     /// The returned [Session] tracks the launcher's handoff to the client.
     pub fn start(&self) -> Result<Session, LaunchError> {
+        self.dispatch(None)
+    }
+
+    fn dispatch(&self, binding: Option<Binding>) -> Result<Session, LaunchError> {
         let game = self.target.install().game();
         idle(game)?;
         let mut cmd = self.prepare()?;
         idle(game)?;
         #[cfg(windows)]
-        let child = crate::windows::spawn(
-            &mut cmd, self.requests_consent(), self.raw.as_deref(),
+        let dispatcher = Dispatcher::spawn(
+            &mut cmd,
+            matches!(self.route, Route::Windows) && game.path(self.entry) == game.path(Entry::Client),
+            self.requests_consent(), self.raw.as_deref(),
         )?;
         #[cfg(not(windows))]
-        let child = cmd.spawn().map_err(LaunchError::Spawn)?;
-        #[cfg(windows)]
-        let direct_client = matches!(&child, Dispatcher::Direct(_))
-            && matches!(self.route, Route::Windows) && game.path(self.entry) == game.path(Entry::Client);
-        #[cfg(not(windows))]
-        let direct_client = false;
-        Ok(Session::new(child, self.target.clone(), direct_client))
+        let dispatcher = Dispatcher::spawn(&mut cmd)?;
+        Ok(Session::new(dispatcher, self.target.clone(), binding))
     }
-}
-
-fn trusted_program(path: &Path) -> io::Result<Command> {
-    if !path.is_absolute() || !path.metadata()?.is_file() {
-        return Err(invalid("expected an absolute launcher executable"));
-    }
-    if cfg!(windows) && !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
-        return Err(invalid("Windows launcher must be an executable"));
-    }
-    Ok(Command::new(path))
-}
-
-fn optional(command: &mut Command, key: &str, value: Option<&str>) -> io::Result<()> {
-    match value {
-        Some(s) if s.is_empty() || s.contains('\0') => return Err(invalid("invalid UMU identifier")),
-        Some(s) => command.env(key, s),
-        None => command.env_remove(key),
-    };
-    Ok(())
 }
 
 fn idle(game: &Game) -> Result<(), LaunchError> {

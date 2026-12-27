@@ -107,7 +107,9 @@ For a standalone launch, use `Session::observe`. If another process may take ove
    distinguishes attempts even if a caller reuses the recovery ID. `start` consumes the request.
 2. Check `Session::binding` and `Session::target` before accepting observations.
    Use `Handoff::observe_session` while you have the session. Calling `Session::observe` separately
-   would create a second history.
+   would create a second history. If you already started with `Session::observe`, take
+   `session.handoff()` once and continue with that copy alone. It includes sightings
+   from the session's own observations, never a process handle.
 3. Save `seen_client()` with that ID. After a restart, restore it with `Handoff::resume` and use
    `Handoff::observe`. A PID cannot restore the original handle. Never infer a sighting from a
    timeout or a wrapper exit.

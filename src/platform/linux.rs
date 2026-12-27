@@ -106,12 +106,12 @@ mod tests {
         snapshot.add_busy("plprobe0123.exe");
         assert_eq!(snapshot.activity(&game), Activity::Running);
         assert_eq!(snapshot.activity_for_names(&["PLProbe0123.exe"]), Activity::Running);
-        assert!(!snapshot.client_visible(&game));
+        assert!(!snapshot.for_game(&game).1);
         let args = b"wine64\0C:\\Bin\\PLProbe0123.exe\0";
         add_image(&mut snapshot, &args[..], &mut Vec::new()).unwrap();
-        assert!(snapshot.client_visible(&game));
+        assert!(snapshot.for_game(&game).1);
         snapshot.add_busy("plprobe0123.exe");
-        assert!(snapshot.client_visible(&game));
+        assert!(snapshot.for_game(&game).1);
     }
 
     #[test]

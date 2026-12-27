@@ -68,8 +68,13 @@ fn steam_dispatch_uses_the_manifest_and_rechecks_it() {
     assert_eq!(session.terminate_client().unwrap_err().kind(), std::io::ErrorKind::Unsupported);
     assert!(session.wait_dispatcher().unwrap().success());
     assert_eq!(fs::read_to_string(dir.0.join("fake steam.args")).unwrap(), "-applaunch\n47\n");
+    let mut before = session.handoff();
     assert_eq!(session.observe(&Snapshot::from_names(["Test Prelude.exe"])), Activity::Running);
     assert_eq!(session.observe(&Snapshot::from_names(["Other.exe"])), Activity::Idle);
+    assert_eq!(before.observe(session.game(), &Snapshot::from_names(["Other.exe"])), Activity::Unknown);
+    let mut saved = session.handoff();
+    assert!(saved.seen_client());
+    assert_eq!(saved.observe(session.game(), &Snapshot::from_names(["Other.exe"])), Activity::Idle);
     let mut durable = prelude_launch::Handoff::new();
     let empty = Snapshot::from_names(["Other.exe"]);
     assert_eq!(durable.observe_session(&mut session, &empty), Activity::Unknown);
