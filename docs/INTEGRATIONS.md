@@ -75,6 +75,10 @@ candidate, route and target together. On Linux, compare the selected prefix and 
 mappings even when two candidates share the same installation. A process name cannot
 identify the prefix or verify that the directory has stayed the same.
 
+If you [search subfolders](BOUNDARIES.md#search-one-level-below-a-store-record), check
+`candidate.is_nested()` before offering a Steam launch. Nested matches are for inspection.
+Steam takes only an app ID, so `prepare()` refuses to dispatch a nested match.
+
 ## Use a different Proton build
 
 **Steam** controls the compatibility tool and launch options. Configure both in Steam.

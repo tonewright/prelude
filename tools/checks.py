@@ -30,7 +30,8 @@ check(manifest, all((d["source"] or "").startswith("registry+") for d in deps), 
 for folder in ("src", "tests", "examples", "benches"):
     for path in (ROOT / folder).rglob("*.rs"):
         text = path.read_text(encoding="utf-8")
-        check(path, len(text.splitlines()) <= 500, "over 500 lines")
+        lines = text.splitlines()
+        check(path, len(lines) <= 500, "over 500 lines")
         check(path, re.match(r"// SPDX-FileCopyrightText: \d{4} stringwright\n"
                              r"// SPDX-License-Identifier: GPL-3.0-or-later\n", text), "missing SPDX header")
         check(path, path.stem not in {"common", "util", "helpers", "misc"}, "choose a subject name")
@@ -41,7 +42,6 @@ for folder in ("src", "tests", "examples", "benches"):
                             "src/platform/windows/shell.rs"}:
             check(path, not re.search(r"\bunsafe\s*\{|allow\(unsafe_code\)", text), "unexpected unsafe code")
         for block in re.finditer(r"\bunsafe\s*\{", text):
-            lines = text.splitlines()
             line = text.count("\n", 0, block.start())
             check(path, line > 0 and lines[line - 1].lstrip().startswith("// SAFETY: "),
                   "explain the unsafe block on the preceding line")

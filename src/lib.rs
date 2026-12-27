@@ -26,6 +26,10 @@ struct Readme;
 #[doc = include_str!("../docs/INTEGRATIONS.md")]
 struct Integrations;
 
+#[cfg(doctest)]
+#[doc = include_str!("../docs/BOUNDARIES.md")]
+struct Boundaries;
+
 mod discovery;
 mod game;
 mod handoff;

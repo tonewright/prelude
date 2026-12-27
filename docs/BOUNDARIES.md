@@ -32,19 +32,34 @@ Renew the guard before reading any result. Manifest reads happen before the call
 Steam and Epic check the recorded directory by default. Choose `Search::OneLevel` when
 the store may have installed a launcher with the game in a separate subfolder.
 
-```rust
-use prelude_launch::{Game, Search, Steam};
+```rust,no_run
+use prelude_launch::{Activity, Game, Search, Snapshot, Steam};
+use std::num::NonZeroU32;
 
-let game = Game::single("Title.exe")?;
-let steam = Steam::roots(["library"]).with_search(Search::OneLevel);
-let survey = steam.discover(&game);
-#[cfg(windows)]
-{
-    let mut records = prelude_launch::records::Records::default();
-    records.epic_in_with(&game, std::path::Path::new("Manifests"), Search::OneLevel);
+fn main() -> std::io::Result<()> {
+    let game = Game::single("Title.exe")?;
+    if Snapshot::capture().activity(&game) != Activity::Idle {
+        return Err(std::io::Error::other("cannot confirm the game is idle"));
+    }
+    let steam = Steam::system()
+        .with_app(NonZeroU32::new(12345).unwrap())
+        .with_search(Search::OneLevel);
+    let survey = steam.discover(&game);
+    println!("Steam matches: {}, problems: {}", survey.games().len(), survey.problems().len());
+
+    #[cfg(windows)]
+    {
+        let mut records = prelude_launch::records::Records::default();
+        records.epic_in_with(&game, std::path::Path::new("Manifests"), Search::OneLevel);
+        println!("Epic matches: {}, problems: {}", records.games.len(), records.problems.len());
+    }
+    Ok(())
 }
-# Ok::<(), std::io::Error>(())
 ```
+
+Replace `12345` with the Steam app ID and `Manifests` with the Epic manifest directory.
+For standard Windows locations, `Records::system_guarded(&game, Search::OneLevel, acquire)`
+applies the same search to Epic and takes a read lease from your `acquire` function.
 
 A direct match wins. Otherwise only one matching immediate child qualifies. Linked
 child directories are skipped. Multiple matches or no match produce a problem for
