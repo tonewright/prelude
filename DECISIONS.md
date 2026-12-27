@@ -22,6 +22,7 @@
 - Use installed Steam and UMU runners. Custom command adapters live in the caller, so they can
   change independently. Observation also works without a launch command.
 - A direct Windows handle can catch a short-lived client. A wrapper's exit alone leaves the launch
-  unresolved. Live and restored sessions use the [same rules](docs/BOUNDARIES.md).
+  unresolved. Linux thread labels can block a start, but only full image names can confirm
+  a sighting. Live and restored sessions use the [same rules](docs/BOUNDARIES.md).
 - Prefer basic process information on Windows x64 and keep Tool Help for compatibility.
   Share snapshots within one refresh. Recheck before starting a game.

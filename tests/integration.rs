@@ -5,6 +5,8 @@
 
 #[path = "cases/discovery.rs"]
 mod discovery;
+#[path = "cases/external.rs"]
+mod external;
 #[path = "cases/lifecycle.rs"]
 mod lifecycle;
 #[cfg(target_os = "linux")]

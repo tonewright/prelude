@@ -128,6 +128,43 @@ fn a_live_linux_process_with_a_short_comm_and_long_windows_argv_zero_is_detected
 }
 
 #[test]
+fn external_selection_keeps_both_steam_routes_to_one_installation() {
+    let dir = Folder::new();
+    let first = dir.steam(72);
+    let second = dir.steam(73);
+    let left = prefix(&dir, "steamapps/compatdata/72/pfx");
+    let right = prefix(&dir, "steamapps/compatdata/73/pfx");
+    let game = Game::single("Test Prelude.exe").unwrap();
+    let survey = prelude_launch::Steam::roots([&dir.0]).discover_guarded(&game, |root| {
+        assert_eq!(root, first.install().root());
+        Ok(())
+    });
+    assert!(survey.problems().is_empty());
+    assert_eq!(survey.games(), &[first, second]);
+    let [a, b] = survey.games() else { panic!("expected both candidates") };
+    assert_eq!(a.install(), b.install());
+    let steam = script(&dir, "steam", "exit 0");
+    let one = a.launch(&steam).unwrap();
+    let two = b.launch(&steam).unwrap();
+    assert_eq!(one.target().prefix(), Some(&left));
+    assert_eq!(two.target().prefix(), Some(&right));
+    assert_ne!(one.target(), two.target());
+    for (request, selected) in [(&one, a), (&two, b)] {
+        assert!(matches!(request.route(), Route::Steam { candidate, .. } if candidate == selected));
+        let cmd = request.prepare().unwrap();
+        assert!(cmd.get_args().eq(["-applaunch", &selected.app_id().to_string()]));
+        let external = Launch::new(request.target().clone(), Route::External);
+        assert_eq!(external.target(), request.target());
+        assert!(matches!(external.prepare(), Err(LaunchError::Unsupported(_))));
+    }
+    let wrong = Launch::new(one.target().clone(), two.route().clone());
+    assert!(matches!(wrong.prepare(), Err(LaunchError::Invalid(_))));
+    fs::remove_file(right.root().join("dosdevices/y:")).unwrap();
+    assert!(matches!(two.prepare(), Err(LaunchError::Invalid(_))));
+    assert!(one.prepare().is_ok());
+}
+
+#[test]
 fn steam_refuses_a_different_prefix_even_when_both_map_the_installation() {
     let dir = Folder::new();
     let candidate = dir.steam(72);

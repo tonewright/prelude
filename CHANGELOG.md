@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep Linux thread names as busy signals. A truncated or renamed wrapper thread can
+  no longer confirm a client sighting on its own.
+
 - Carry a private attempt tag separately from a session's recovery ID.
 
 - Hold a caller's read lease during Steam and folder discovery. Inspect the requested route,

@@ -39,6 +39,9 @@ children. Steam reports refusals in `Survey::problems`. Acquire your own guard a
 
 Prelude compares lowercased executable names. A match can come from another installation or prefix.
 An empty scan means Prelude checked all visible processes and found no matching name.
+Treat `Running` as a reason to defer file changes. Check `Handoff::seen_client()` for a
+distinct client image. On Linux a thread label alone can keep the game busy. It cannot
+confirm a client because a wrapper can rename its thread or have its name shortened.
 
 | What Prelude sees | Activity |
 | --- | --- |

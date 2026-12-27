@@ -46,8 +46,11 @@ Use external startup when overrides or sandbox mappings give Steam a different v
   arguments. The runner controls downloads and prefix changes.
 - Process scans read visible entries for the current user under `/proc`. Prelude checks `comm`,
   the first argument's executable name and the guest argument for `wine`, `wine64` and their preloaders.
-  It skips empty command lines. Non-UTF-8 names cannot match. A required argument truncated at
-  32 KiB makes the scan incomplete. Sandboxes and renamed clients can hide a game.
+  A matching `comm` keeps the game busy. Only a full executable argument can confirm a client.
+  If a runner exposes the client solely through `comm`, an empty scan after exit leaves the
+  handoff unresolved. Empty command lines are skipped. Non-UTF-8 names cannot match.
+  A required argument truncated at 32 KiB makes the scan incomplete. Sandboxes and
+  renamed clients can hide a game.
 
 ## What the tests cover
 
@@ -55,6 +58,15 @@ Windows tests use copied programs to check directories, arguments, child environ
 handles, process scans and direct termination. They also check launcher records and Steam arguments.
 Ubuntu under WSL uses real drive links, argument recorders for Steam and UMU, and a native process
 with a Windows-style image path.
+
+Run `cargo test --locked --test integration external` for the
+[external observation fixtures](../tests/cases/external.rs). A supervisor starts inert
+copies of the test program and uses pipes to hold each process until it is observed.
+The tests cover wrapper exit, a gap before a late client, failed scans, restored observation
+and a single executable. On Linux the wrapper's shortened name matches the client's name.
+The [Steam fixture](../tests/cases/proton.rs) checks two app IDs and two disposable
+prefixes for the same installation, including a swapped prefix and a changed mapping.
+It prepares commands without starting Steam or Proton.
 
 ## Before claiming live compatibility
 

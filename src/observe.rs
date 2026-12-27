@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 stringwright
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::io;
 
 use crate::Game;
@@ -20,10 +20,17 @@ pub enum Activity {
     Unknown,
 }
 
+#[derive(Debug)]
+enum Evidence {
+    Complete,
+    #[cfg(target_os = "linux")]
+    BusyOnly,
+}
+
 /// One immutable process survey reusable across all selected games.
 #[derive(Debug)]
 pub struct Snapshot {
-    names: BTreeSet<String>,
+    names: BTreeMap<String, Evidence>,
     problem: Option<io::Error>,
 }
 
@@ -37,14 +44,15 @@ impl Snapshot {
         result
     }
 
-    /// Use a complete list from the caller's own process monitor.
+    /// Use a complete survey of full basenames. Use [Self::failed] if the monitor cannot provide one.
     pub fn from_names(names: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
-        Self { names: names.into_iter().map(|name| name.as_ref().to_lowercase()).collect(), problem: None }
+        let names = names.into_iter().map(|name| (name.as_ref().to_lowercase(), Evidence::Complete)).collect();
+        Self { names, problem: None }
     }
 
     /// Represent a failed monitor query.
     pub fn failed(error: io::Error) -> Self {
-        Self { names: BTreeSet::new(), problem: Some(error) }
+        Self { names: BTreeMap::new(), problem: Some(error) }
     }
 
     /// Why an observation could not be completed.
@@ -54,12 +62,12 @@ impl Snapshot {
 
     /// Check every configured name, conservatively across installations and prefixes.
     pub fn activity(&self, game: &Game) -> Activity {
-        self.classify(game.images.iter().any(|name| self.names.contains(name)))
+        self.classify(game.images.iter().any(|name| self.names.contains_key(name)))
     }
 
     /// Check image basenames without opening an installation. Reuse [Self::activity] for a known game.
     pub fn activity_for_names(&self, names: &[&str]) -> Activity {
-        self.classify(names.iter().any(|name| self.names.contains(&name.to_lowercase())))
+        self.classify(names.iter().any(|name| self.names.contains_key(&name.to_lowercase())))
     }
 
     fn classify(&self, found: bool) -> Activity {
@@ -73,7 +81,7 @@ impl Snapshot {
     }
 
     pub(crate) fn client_visible(&self, game: &Game) -> bool {
-        game.client_name().is_some_and(|name| self.names.contains(name))
+        matches!(game.client_name().and_then(|name| self.names.get(name)), Some(Evidence::Complete))
     }
 
     pub(crate) fn into_error(self) -> io::Error {
@@ -81,7 +89,12 @@ impl Snapshot {
     }
 
     pub(crate) fn add(&mut self, name: &str) {
-        self.names.insert(name.to_lowercase());
+        self.names.insert(name.to_lowercase(), Evidence::Complete);
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn add_busy(&mut self, name: &str) {
+        self.names.entry(name.to_lowercase()).or_insert(Evidence::BusyOnly);
     }
 }
 

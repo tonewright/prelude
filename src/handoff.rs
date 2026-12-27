@@ -27,7 +27,8 @@ impl Handoff {
         Self { seen_client }
     }
 
-    /// Whether a snapshot has identified the client unambiguously by name.
+    /// Whether a distinct full client basename has been seen for this handoff.
+    /// This does not identify which installation or prefix produced the process.
     pub fn seen_client(&self) -> bool {
         self.seen_client
     }
