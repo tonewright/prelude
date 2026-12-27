@@ -35,8 +35,20 @@ impl Image {
         image
     }
 
-    fn finish(mut self) {
+    fn finish(mut self, game: &Game) -> Snapshot {
         assert!(self.0.wait().unwrap().success());
+        drop(self);
+        // Windows may still list the image after the process handle signals exit.
+        for _ in 0..64 {
+            let snapshot = Snapshot::capture();
+            assert!(snapshot.problem().is_none(), "{:?}", snapshot.problem());
+            match snapshot.activity(game) {
+                Activity::Idle => return snapshot,
+                Activity::Running => std::thread::sleep(std::time::Duration::from_millis(1)),
+                other => panic!("unexpected activity after exit: {other:?}"),
+            }
+        }
+        panic!("fixture remained visible after exit: {game:?}");
     }
 }
 
@@ -78,10 +90,8 @@ fn external_wrapper_exit_leaves_the_dispatch_pending_for_a_late_client() {
     let starter = Image::start(&install.executable(Entry::Starter));
     assert_eq!(launch.observe(&game, &Snapshot::capture()), Activity::Running);
     assert!(!launch.seen_client(), "a wrapper alone must never confirm the client");
-    starter.finish();
+    let gap = starter.finish(&game);
     assert_eq!(launch.observe(&game, &failed()), Activity::Unknown);
-    let gap = Snapshot::capture();
-    assert_eq!(gap.activity(&game), Activity::Idle);
     assert_eq!(launch.observe(&game, &gap), Activity::Unknown);
 
     let mut resumed = Handoff::resume(launch.seen_client());
@@ -89,10 +99,10 @@ fn external_wrapper_exit_leaves_the_dispatch_pending_for_a_late_client() {
     let client = Image::start(&install.executable(Entry::Client));
     assert_eq!(resumed.observe(&game, &Snapshot::capture()), Activity::Running);
     assert!(resumed.seen_client());
-    client.finish();
+    let empty = client.finish(&game);
     let mut finished = Handoff::resume(resumed.seen_client());
     assert_eq!(finished.observe(&game, &failed()), Activity::Unknown);
-    assert_eq!(finished.observe(&game, &Snapshot::capture()), Activity::Idle);
+    assert_eq!(finished.observe(&game, &empty), Activity::Idle);
 }
 
 #[test]
@@ -100,18 +110,19 @@ fn external_single_image_requires_the_client_even_with_an_extra_busy_image() {
     let folder = Folder::new();
     let name = format!("Prelude One Image {}.exe", std::process::id());
     executable(&folder, &name);
-    let game = Game::single(&name).unwrap().with_image("Other launcher.exe").unwrap();
+    let extra = format!("Other Launcher {}.exe", std::process::id());
+    let game = Game::single(&name).unwrap().with_image(&extra).unwrap();
     let install = game.at(&folder.0).unwrap();
     assert_eq!(install.executable(Entry::Starter), install.executable(Entry::Client));
     let mut launch = Handoff::new();
-    let launcher = Snapshot::from_names(["Other Launcher.EXE"]);
+    let launcher = Snapshot::from_names([extra.to_uppercase()]);
     assert_eq!(launch.observe(&game, &launcher), Activity::Running);
     assert!(!launch.seen_client());
     assert_eq!(launch.observe(&game, &Snapshot::capture()), Activity::Unknown);
     let client = Image::start(&install.executable(Entry::Client));
     assert_eq!(launch.observe(&game, &Snapshot::capture()), Activity::Running);
     assert!(launch.seen_client());
-    client.finish();
+    let empty = client.finish(&game);
     assert_eq!(launch.observe(&game, &launcher), Activity::Running);
-    assert_eq!(launch.observe(&game, &Snapshot::capture()), Activity::Idle);
+    assert_eq!(launch.observe(&game, &empty), Activity::Idle);
 }

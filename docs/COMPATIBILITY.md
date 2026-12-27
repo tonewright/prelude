@@ -64,6 +64,8 @@ with a Windows-style image path.
 Run `cargo test --locked --test integration external` for the
 [external observation fixtures](../tests/cases/external.rs). A supervisor starts inert
 copies of the test program and uses pipes to hold each process until it is observed.
+After exit the fixture checks for a complete scan without the image. Windows can still
+list a process after its handle signals exit.
 The tests cover wrapper exit, a gap before a late client, failed scans, restored observation
 and a single executable. On Linux the wrapper's shortened name matches the client's name.
 The [Steam fixture](../tests/cases/proton.rs) checks two app IDs and two disposable
