@@ -1,10 +1,28 @@
-# Prelude
+<h1 align="center">Prelude</h1>
 
-Prelude is a Rust library for finding, starting and tracking Windows games on x64 Windows and Linux.
-On Linux your launcher runs natively and the game runs through Proton.
+<p align="center">Find Windows games, start them and track the running client.</p>
 
-Choose [Windows, Steam, UMU or a custom launcher](docs/INTEGRATIONS.md). If another program
-already starts the game, [track it](#track-the-game) without starting a second copy.
+<p align="center">
+  <a href="https://github.com/tonewright/prelude/actions/workflows/check.yml"><img src="https://github.com/tonewright/prelude/actions/workflows/check.yml/badge.svg?branch=main&amp;event=push" alt="Check Prelude"></a>
+  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux-x64-d9c08a?labelColor=161920" alt="Windows and Linux x64">
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.95%2B-d9c08a?labelColor=161920" alt="Rust 1.95 or later"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--or--later-d9c08a?labelColor=161920" alt="GPL-3.0-or-later"></a>
+</p>
+
+<p align="center">
+  <a href="#try-it-without-a-game">Try it</a> ·
+  <a href="#library">Library</a> ·
+  <a href="#find-a-game">Discovery</a> ·
+  <a href="#track-the-client">Observation</a> ·
+  <a href="#guides">Guides</a>
+</p>
+
+Prelude is a Rust library for launchers, mod managers and tools that read game files.
+On Windows you can start a game directly or through Steam. On Linux your app runs
+natively and the game runs through Proton with Steam, UMU or your own launcher.
+
+Use discovery on its own to find the game folder. If another program starts the game,
+you can [track the client](#track-the-client) without launching a second copy.
 
 ## Try it without a game
 
@@ -16,88 +34,81 @@ cd prelude
 cargo run --locked --example integration
 ```
 
-The example sends a temporary game path to a test launcher. Expect `Unknown` when it exits.
-The launcher received the request, but no game process appeared.
+The example sends a temporary game path to a test launcher. It ends with `Unknown`.
+The launcher accepted the request and exited before Prelude saw a client.
 
-## Find an installed game
+## Library
 
-The [discovery example](examples/discover.rs) reads Steam libraries and Windows launcher records.
-Replace the names below with paths relative to your game folder.
+Add the tagged release to your project. To pin a specific commit, replace
+`--tag v0.1.0` with `--rev` and the full commit hash.
 
 ```sh
-# One executable
-cargo run --locked --example discover -- Game.exe
-
-# A starter, a separate client and an optional Steam app ID
-cargo run --locked --example discover -- Start.exe Bin/Client.exe 12345
+cargo add prelude-launch --git https://github.com/tonewright/prelude --tag v0.1.0
 ```
 
-If nothing matches, check the reported errors. For a known folder, use `Game::at`.
-Steam and Epic check the recorded folder by default. To include a game inside a launcher
-folder, [opt in to one-level discovery](docs/BOUNDARIES.md#search-one-level-below-a-store-record).
+If you use [Backline](https://github.com/tonewright/backline), import
+`backline_deploy::prelude` to share its exact types and revision.
 
-The discovery and play examples stop before inspecting game files if activity is unknown
-or a matching process is running.
-
-## Add Prelude to a Rust project
-
-Add this Git dependency to your app's `Cargo.toml`. Prelude is not on crates.io.
-
-```toml
-[dependencies]
-prelude-launch = { git = "https://github.com/tonewright/prelude" }
-```
-
-Commit your application's `Cargo.lock` or pin a tested Git commit with `rev`.
-For a local checkout beside your project, use `prelude-launch = { path = "../prelude" }`.
-
-If you already use [Backline](https://github.com/tonewright/backline), import
-`backline_deploy::prelude` instead. This keeps both libraries on the same Rust types.
-
-This Windows example checks activity before inspecting either executable.
-For a single executable, use `Game::single("Game.exe")?`.
+Describe the starter and client relative to the game folder. For a single executable,
+use `Game::single("Game.exe")?`. This example checks activity before inspecting files
+and returns a Windows launch request for your app to review.
 
 ```rust
-use prelude_launch::{Activity, Game, Launch, Session, Snapshot};
+use prelude_launch::{Activity, Game, Launch, Snapshot};
 use std::path::Path;
 
-fn play(folder: &Path) -> Result<Session, Box<dyn std::error::Error>> {
+fn windows_request(root: &Path) -> std::io::Result<Launch> {
     let game = Game::new("Start.exe", "Bin/Client.exe")?;
     if Snapshot::capture().activity(&game) != Activity::Idle {
-        return Err("cannot confirm the game is idle".into());
+        return Err(std::io::Error::other("cannot confirm the game is idle"));
     }
-    let install = game.at(folder)?;
-    Ok(Launch::windows(install).start()?)
+    let files = game.at(root)?;
+    Ok(Launch::windows(files))
 }
 ```
 
-| Launch method | Build the request |
-| --- | --- |
-| Steam | Keep the player's [selected candidate](docs/INTEGRATIONS.md#choose-a-steam-installation) and call `candidate.launch(steam_program)?`. |
-| UMU on Linux | Pass the existing prefix and Proton build to [`Launch::umu`](docs/INTEGRATIONS.md#use-a-different-proton-build). |
-| Another program | Write a [`Launch::via` adapter](docs/INTEGRATIONS.md#add-a-program-with-its-own-command-line). |
+`GameFiles` holds the checked folder and executable layout. A `LaunchTarget` pairs
+those files with Windows or a particular Proton prefix. `Launch` selects the program
+and arguments. Inspect the command with `prepare()` and call `start()` once to run it.
 
-Use trusted absolute paths. On Linux, check a UMU command with the [play example](examples/play.rs).
+## Find a game
+
+The [discovery example](examples/discover.rs) searches Steam libraries and, on
+Windows, Epic and KRLauncher records. Supply one executable or a starter, client
+and optional Steam app ID.
 
 ```sh
-cargo run --locked --example play -- --check Start.exe Bin/Client.exe \
-  "$HOME/Games/Example" umu "$HOME/.local/bin/umu-run" "$HOME/Proton" "$HOME/Prefixes/Example"
+cargo run --locked --example discover -- Game.exe
+cargo run --locked --example discover -- Start.exe Bin/Client.exe 12345
 ```
 
-**Removing `--check` starts the game.** Run `cargo run --locked --example play -- --help` for other routes.
+Steam and Epic check the recorded directory by default. If a launcher keeps the
+game in a subfolder, [opt in to one-level discovery](docs/BOUNDARIES.md#search-one-level-below-a-store-record).
+Review the reported problems as well as the matches.
 
-## Track the game
+## Track the client
 
-Keep the `Session` returned by `start()`. Call `Snapshot::capture()` once per refresh and pass it
-to `session.observe(&snapshot)`. A launcher can exit before the game appears. If you see `Unknown`,
-keep watching. Retrying could start a second copy. A snapshot only covers visible processes.
-Your application must still coordinate access to game files.
+Keep the `Session` returned by `start()`. Capture one `Snapshot` per refresh and pass it
+to `session.observe(&snapshot)`. A launcher can exit while the client is still starting.
+If the result is `Unknown`, keep watching. Retrying could start a second copy.
 
-Use [`Handoff`](docs/INTEGRATIONS.md#when-another-tool-already-owns-startup) for external launches
-or restart recovery. See [session states](docs/BOUNDARIES.md#interpret-the-evidence) for the full rules.
+For an external launch, keep one [`Handoff`](docs/INTEGRATIONS.md#when-another-tool-already-owns-startup)
+per attempt. Your app coordinates file access. A snapshot only covers visible processes.
 
-## Reference
+## Guides
 
-Run `cargo doc --locked --no-deps --open` for the API.
-[Platform support](docs/COMPATIBILITY.md) · [Performance](docs/COST.md) · [Security](SECURITY.md) ·
-[Contributing](CONTRIBUTING.md) · [GPL-3.0-or-later](LICENSE)
+| Task | Guide |
+| --- | --- |
+| Find files and protect reads | [Discovery and guards](docs/BOUNDARIES.md#find-the-files) |
+| Keep the selected Steam library and prefix | [Steam installations](docs/INTEGRATIONS.md#choose-a-steam-installation) |
+| Check a Proton command without starting the game | [UMU example](docs/INTEGRATIONS.md#use-a-different-proton-build) |
+| Add a launcher with its own arguments | [Custom integration](docs/INTEGRATIONS.md#add-a-program-with-its-own-command-line) |
+| Resume tracking after a restart | [Launch history](docs/BOUNDARIES.md#resume-observation-after-a-restart) |
+
+## Project
+
+[Documentation](DECISIONS.md) · [Platform support](docs/COMPATIBILITY.md) ·
+[Benchmarks](docs/COST.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) ·
+[Security](SECURITY.md)
+
+Licensed under [GPL-3.0-or-later](LICENSE).

@@ -29,11 +29,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if Snapshot::capture().activity(&game) != Activity::Idle {
         return Err("cannot confirm the game is idle".into());
     }
-    let install = game.at(root)?;
+    let files = game.at(root)?;
     let request = match (route.as_str(), rest) {
-        ("windows", []) => Launch::windows(install),
+        ("windows", []) => Launch::windows(files),
         ("umu", [program, proton, prefix]) => {
-            Launch::umu(install, Prefix::open(prefix)?, Umu::new(program, proton))
+            Launch::umu(files, Prefix::open(prefix)?, Umu::new(program, proton))
         }
         ("steam", [program, library, id]) => {
             let survey = Steam::roots([library]).with_app(id.parse()?).discover(&game);
@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("{}  {}", p.path.display(), p.error);
             }
             let library = std::fs::canonicalize(library)?;
-            let mut matching = survey.games().iter().filter(|c| c.library() == library && c.install() == &install);
+            let mut matching = survey.games().iter().filter(|c| c.library() == library && c.install() == &files);
             let one = matching.next().ok_or("no Steam record for this installation in the selected library")?;
             if matching.next().is_some() {
                 return Err("ambiguous Steam records".into());

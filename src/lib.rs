@@ -4,7 +4,7 @@
 //! Discover and launch games on Windows and Linux.
 //!
 //! Build a [Game] once. Survey installations using [Steam] or [Game::locate].
-//! A [Target] pairs an installation with the environment that sees its files.
+//! Discovery returns [GameFiles]. A [LaunchTarget] pairs them with Windows or a Proton prefix.
 //! [Launch] describes one start. [Session] tracks the handoff to the actual game.
 //!
 //! ```
@@ -33,7 +33,7 @@ struct Boundaries;
 mod discovery;
 mod game;
 mod handoff;
-mod install;
+mod game_files;
 mod launch;
 mod observe;
 mod paths;
@@ -49,7 +49,7 @@ pub use discovery::records;
 
 pub use discovery::{Candidate, Problem, Search, Steam, Survey};
 pub use game::{Entry, Game};
-pub use install::{Install, Target};
+pub use game_files::{GameFiles, LaunchTarget};
 pub use handoff::Handoff;
 pub use launch::{BoundLaunch, Launch, LaunchError, Route, Umu};
 pub use observe::{Activity, Snapshot};

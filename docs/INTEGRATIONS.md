@@ -4,9 +4,9 @@ Choose one program to start the game.
 
 | Who starts it? | Prelude API |
 | --- | --- |
-| Your Windows app | `Launch::windows(install)` |
+| Your Windows app | `Launch::windows(files)` |
 | Steam | `candidate.launch(steam_program)?` |
-| UMU on Linux | `Launch::umu(install, prefix, runner)` |
+| UMU on Linux | `Launch::umu(files, prefix, runner)` |
 | A program with its own command line | `Launch::via(target, program)` |
 | Another tool already handling startup | `Snapshot` and `Handoff`. `Route::External` refuses dispatch. |
 
@@ -19,10 +19,10 @@ The test launcher takes `--open` and an executable path. On Linux it also takes 
 host path. It reads the profile from `DEMO_PROFILE`. Replace these with your launcher's options.
 
 ```rust
-use prelude_launch::{Entry, Launch, Target};
+use prelude_launch::{Entry, Launch, LaunchTarget};
 use std::path::Path;
 
-fn request(target: Target, program: &Path) -> Launch {
+fn request(target: LaunchTarget, program: &Path) -> Launch {
     let starter = target.install().executable(Entry::Starter);
     let prefix = target.prefix().map(|p| p.root().to_owned());
     let mut launch = Launch::via(target, program)
@@ -36,7 +36,7 @@ fn request(target: Target, program: &Path) -> Launch {
 ```
 
 1. Check activity before reading game files. Validate the selected folder with `Game::at`
-   and build `Target::windows` or `Target::proton`.
+   and build `LaunchTarget::windows` or `LaunchTarget::proton`.
 2. Pass a trusted absolute program path and one argument at a time. `via` adds no arguments.
    If your launcher takes a profile ID, verify the installation and prefix yourself.
 3. Inspect with `prepare()`. Call `start()` once and poll `session.observe(&snapshot)`.
@@ -77,7 +77,7 @@ identify the prefix or verify that the directory has stayed the same.
 
 If you [search subfolders](BOUNDARIES.md#search-one-level-below-a-store-record), check
 `candidate.is_nested()` before offering a Steam launch. Nested matches are for inspection.
-Steam takes only an app ID, so `prepare()` refuses to dispatch a nested match.
+Steam takes only an app ID, so `prepare()` rejects a nested match.
 
 ## Use a different Proton build
 
@@ -89,12 +89,12 @@ process might never receive them.
 an installed build containing `proton` and an existing prefix.
 
 ```rust
-use prelude_launch::{Install, Launch, Prefix, Umu};
+use prelude_launch::{GameFiles, Launch, Prefix, Umu};
 use std::path::Path;
 
-fn request(install: Install, prefix: Prefix, umu: &Path, build: &Path) -> Launch {
+fn request(files: GameFiles, prefix: Prefix, umu: &Path, build: &Path) -> Launch {
     let runner = Umu::new(umu, build);
-    Launch::umu(install, prefix, runner)
+    Launch::umu(files, prefix, runner)
         .env("DEMO_PROFILE", "Player One")
         .env_remove("DEMO_TRACE")
         .arg("--windowed")
@@ -107,6 +107,15 @@ using host naming rules. Set `WINEPREFIX`, `PROTONPATH`, `GAMEID` and `STORE` th
 
 Use [`Prefix::guest` and `Prefix::host`](COMPATIBILITY.md#linux-and-proton) to check drive mappings.
 The manager chooses the guest user for `roaming(user)` and `local(user)`.
+
+Check the command with the [play example](../examples/play.rs). Use trusted absolute paths.
+
+```sh
+cargo run --locked --example play -- --check Start.exe Bin/Client.exe \
+  "$HOME/Games/Example" umu "$HOME/.local/bin/umu-run" "$HOME/Proton" "$HOME/Prefixes/Example"
+```
+
+**Removing `--check` starts the game.** Run `cargo run --locked --example play -- --help` for other routes.
 
 ## When another tool already owns startup
 

@@ -6,12 +6,12 @@
 
 use std::path::Path;
 
-use prelude_launch::{Entry, Launch, Snapshot, Target};
+use prelude_launch::{Entry, Launch, LaunchTarget, Snapshot};
 
 #[path = "integration/demo.rs"]
 mod demo;
 
-fn request(target: Target, program: &Path) -> Launch {
+fn request(target: LaunchTarget, program: &Path) -> Launch {
     let starter = target.install().executable(Entry::Starter);
     let prefix = target.prefix().map(|p| p.root().to_owned());
     let mut launch = Launch::via(target, program)

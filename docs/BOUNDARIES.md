@@ -7,6 +7,10 @@ a separate client. Paths are relative to the game root. Use `with_image` for oth
 that should mark the game busy.
 
 Check `Snapshot::capture().activity(&game)` before looking up files. Proceed only on `Idle`.
+`Game::at` and `Game::locate` return `GameFiles`. For Steam, use `candidate.install()`.
+For a Windows record match, use `record.install`. Use `root()` for the canonical host directory
+and `executable(Entry::Client)` for the client path. These checks do not reserve the
+directory. Call `validate()` to recheck the files before a later read.
 
 | Starting point | What to call |
 | --- | --- |
@@ -66,13 +70,13 @@ child directories are skipped. Multiple matches or no match produce a problem fo
 that record. Filter Steam by app ID when possible to avoid checking unrelated games.
 KRLauncher keeps its existing one-level search and skips unrelated layouts.
 
-Use `Candidate::is_nested()` to distinguish a nested Steam match. Steam accepts an app
-ID and cannot select a specific child directory. Prelude refuses Steam dispatch for
-these results. A separately selected launcher must verify its own target and prefix.
+Nested Steam matches are for inspection. Check [the selected Steam route](INTEGRATIONS.md#choose-a-steam-installation)
+before offering a launch.
 
 ## Choose a route
 
-- `Install` identifies the game files. `Target` pairs them with Windows or a Proton prefix.
+- Use `LaunchTarget::windows(files)` or `LaunchTarget::proton(files, prefix)`.
+  Two targets can share the same files while using different prefixes.
 - `Route` selects who starts the game. `Launch::new` accepts a target and route and rejects
   mismatches during preparation. See [launcher options](INTEGRATIONS.md).
 - `prepare()` checks the files and builds a command for inspection. Use `start()` to run it.
@@ -119,7 +123,7 @@ For a standalone launch, use `Session::observe`. If another process may take ove
 1. Check `Launch::target` against the selected game and prefix. Save a fresh, private dispatch ID.
    `Launch::bind` attaches it to one attempt. With `bind_tagged`, also supply a fresh
    private value and check `Session::binding_tag` before using handle evidence. This
-   distinguishes attempts even if a caller reuses the recovery ID. `start` consumes the request.
+   distinguishes attempts even if a caller reuses the recovery ID. `BoundLaunch::start` consumes the request.
 2. Check `Session::binding` and `Session::target` before accepting observations.
    Use `Handoff::observe_session` while you have the session. Calling `Session::observe` separately
    would create a second history. If you already started with `Session::observe`, take

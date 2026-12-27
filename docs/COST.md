@@ -33,7 +33,7 @@ Compare revisions within each column. Process counts and filesystems differ betw
 The sparse scan took about 3% longer on both systems. Filtering by ID avoided most of
 that work. The one-level case checks a missing root executable and one matching child.
 
-To repeat the comparison, use [the same harness](../benches/survey.rs) for both builds.
+To repeat the comparison, use the harness from `1fb3df8` for both builds.
 For `d9ef142`, omit the four lines from `let client = Game::single("Client.exe")?;` through
 the one-level measurement. Build each revision once with
 `cargo bench --locked --bench survey --no-run`. Run both executables six times each,

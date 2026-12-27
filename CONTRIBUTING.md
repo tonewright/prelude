@@ -16,7 +16,7 @@ cargo package --locked
 
 The first command checks [the rules](CLAUDE.md) with [Metronome](https://github.com/tonewright/metronome).
 Run `cargo package` from a clean checkout. On Linux also run `python3 tools/check_play.py`
-to check the README's UMU command and how the examples handle a running game.
+to check the [UMU command](docs/INTEGRATIONS.md#use-a-different-proton-build) and how the examples handle a running game.
 For performance changes, [benchmark](docs/COST.md)
 before and after. Complete the [manual checks](docs/COMPATIBILITY.md#before-claiming-live-compatibility)
 before claiming live support.

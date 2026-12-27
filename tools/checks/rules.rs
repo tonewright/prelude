@@ -92,9 +92,17 @@ fn indexed() -> Rule<'static> {
 }
 
 fn titles() -> Rule<'static> {
-    rule("doc-title", "begin the doc with `# `, its title and an empty line", |repo| {
-        let titled = |text: &str| text.split_once("\n\n").is_some_and(|(title, _)| title.len() > 2 && title.starts_with("# ") && !title.contains('\n'));
-        repo.files(&[".md"]).filter(|(at, text)| *at != "AGENTS.md" && !titled(text)).map(|(at, _)| Fault::at(at, "does not begin with its title")).collect()
+    rule("doc-title", "begin with a level-one title and an empty line", |repo| {
+        let titled = |at: &str, text: &str| {
+            let Some((title, _)) = text.split_once("\n\n") else { return false };
+            if at == "README.md" {
+                title == r#"<h1 align="center">Prelude</h1>"#
+            } else {
+                title.len() > 2 && title.starts_with("# ") && !title.contains('\n')
+            }
+        };
+        repo.files(&[".md"]).filter(|(at, text)| *at != "AGENTS.md" && !titled(at, text))
+            .map(|(at, _)| Fault::at(at, "does not begin with its title")).collect()
     })
 }
 

@@ -127,9 +127,9 @@ fn direct_stop_targets_only_the_owned_child() {
 
 #[test]
 fn launcher_environment_keeps_windows_case_insensitive_edit_order() {
-    use prelude_launch::Target;
+    use prelude_launch::LaunchTarget;
     let dir = Folder::new();
-    let target = Target::windows(dir.steam(34).install().clone());
+    let target = LaunchTarget::windows(dir.steam(34).install().clone());
     let launch = Launch::via(target, dir.file("Manager.exe", ""));
     let removed = launch.clone().env("Demo_Profile", "one").env_remove("DEMO_PROFILE").prepare().unwrap();
     assert_eq!(removed.get_envs().count(), 1);

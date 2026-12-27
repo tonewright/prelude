@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use prelude_launch::{Game, Target};
+use prelude_launch::{Game, LaunchTarget};
 
 pub(super) struct Profile(PathBuf);
 
@@ -20,11 +20,11 @@ impl Profile {
         Ok(profile)
     }
 
-    pub(super) fn target(&self) -> io::Result<Target> {
+    pub(super) fn target(&self) -> io::Result<LaunchTarget> {
         let game = Game::new("Demo Starter.exe", "Demo Client.exe")?;
-        let install = game.at(&self.0)?;
+        let files = game.at(&self.0)?;
         #[cfg(windows)]
-        return Ok(Target::windows(install));
+        return Ok(LaunchTarget::windows(files));
         #[cfg(target_os = "linux")]
         {
             use std::os::unix::fs::symlink;
@@ -32,8 +32,8 @@ impl Profile {
             fs::create_dir_all(prefix.join("drive_c"))?;
             fs::create_dir(prefix.join("dosdevices"))?;
             symlink("../drive_c", prefix.join("dosdevices/c:"))?;
-            symlink(install.root(), prefix.join("dosdevices/g:"))?;
-            Ok(Target::proton(install, prelude_launch::Prefix::open(prefix)?))
+            symlink(files.root(), prefix.join("dosdevices/g:"))?;
+            Ok(LaunchTarget::proton(files, prelude_launch::Prefix::open(prefix)?))
         }
     }
 }

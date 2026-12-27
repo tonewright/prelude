@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 · 2026-12-27
+
+### Upgrading from earlier Git revisions
+
+- Rename `Install` to `GameFiles` and `Target` to `LaunchTarget`. Update imports,
+  type annotations and constructor paths. The `install()` and `target()` accessors
+  and the Windows record field `install` keep their names.
+
+### Discovery and launch
 
 - Transfer client sightings from a live session with `Session::handoff()`.
 - Add opt-in one-level discovery for Steam and Epic. Nested Steam matches support

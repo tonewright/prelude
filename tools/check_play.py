@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 stringwright
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Exercise the README's Linux launch check without a real prefix or runner."""
+"""Exercise the integration guide's Linux launch check without a real prefix or runner."""
 
 from pathlib import Path
 import shlex
@@ -10,11 +10,11 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
-readme = (root / "README.md").read_text(encoding="utf-8").replace("\\\n", " ")
+guide = (root / "docs" / "INTEGRATIONS.md").read_text(encoding="utf-8").replace("\\\n", " ")
 command = "cargo run --locked --example play -- --check "
-lines = [line for line in readme.splitlines() if line.startswith(command)]
+lines = [line for line in guide.splitlines() if line.startswith(command)]
 if len(lines) != 1:
-    raise SystemExit("Expected one read-only play command in the README")
+    raise SystemExit("Expected one read-only play command in the integration guide")
 
 with TemporaryDirectory(prefix="prelude example ") as folder:
     home = Path(folder)
@@ -32,7 +32,7 @@ with TemporaryDirectory(prefix="prelude example ") as folder:
     args = [arg.replace("$HOME", folder) for arg in shlex.split(lines[0])]
     output = subprocess.check_output(args, cwd=root, text=True)
     if str(runner) not in output or str(game / "Start.exe") not in output:
-        raise SystemExit("The README command did not select the expected runner and game")
+        raise SystemExit("The integration guide command did not select the expected runner and game")
 
     # Each example sees its own name in the process list, even with no installation.
     for example, argv in [("discover", ["Probe.exe"]),
@@ -43,4 +43,4 @@ with TemporaryDirectory(prefix="prelude example ") as folder:
         result = subprocess.run([probe, *argv], text=True, capture_output=True)
         if result.returncode == 0 or "cannot confirm the game is idle" not in result.stderr:
             raise SystemExit(f"{example} did not reject a running game before discovery")
-    print("README launch and activity checks passed")
+    print("Integration guide launch and activity checks passed")

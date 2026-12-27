@@ -6,7 +6,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::{Game, Install, invalid};
+use crate::{Game, GameFiles, invalid};
 
 mod manifest;
 mod steam;
@@ -38,26 +38,26 @@ pub enum Search {
 }
 
 pub(crate) struct Located {
-    pub install: Install,
+    pub install: GameFiles,
     pub nested: bool,
 }
 
 impl Game {
     /// Validate both executables in this exact folder, rejecting links that lead outside it.
-    pub fn at(&self, root: impl AsRef<Path>) -> io::Result<Install> {
+    pub fn at(&self, root: impl AsRef<Path>) -> io::Result<GameFiles> {
         self.at_guarded(root, |_| Ok(()))
     }
 
     /// Acquire a lease on the canonical root before checking either executable.
     pub fn at_guarded<G>(
         &self, root: impl AsRef<Path>, acquire: impl FnMut(&Path) -> io::Result<G>,
-    ) -> io::Result<Install> {
+    ) -> io::Result<GameFiles> {
         let root = root.as_ref().canonicalize()?;
         Search::Exact.resolve(self, root, acquire).map(|found| found.install)
     }
 
     /// Try the given folder, then its immediate children. Refuse an ambiguous choice.
-    pub fn locate(&self, folder: impl AsRef<Path>) -> io::Result<Install> {
+    pub fn locate(&self, folder: impl AsRef<Path>) -> io::Result<GameFiles> {
         self.locate_guarded(folder, |_| Ok(()))
     }
 
@@ -65,7 +65,7 @@ impl Game {
     /// while listing children. A refused lease stops the search even for a missing layout.
     pub fn locate_guarded<G>(
         &self, folder: impl AsRef<Path>, acquire: impl FnMut(&Path) -> io::Result<G>,
-    ) -> io::Result<Install> {
+    ) -> io::Result<GameFiles> {
         Search::OneLevel.resolve(self, folder.as_ref().canonicalize()?, acquire).map(|found| found.install)
     }
 }
@@ -76,7 +76,7 @@ impl Search {
     ) -> io::Result<Located> {
         let _parent = acquire(&root)?;
         let parent = (self == Self::OneLevel).then(|| root.clone());
-        let root = match (Install::checked(game, root), parent) {
+        let root = match (GameFiles::checked(game, root), parent) {
             (Ok(install), _) => return Ok(Located { install, nested: false }),
             (Err(e), Some(root)) if missing_layout(&e) => root,
             (Err(e), _) => return Err(e),
@@ -95,7 +95,7 @@ impl Search {
                 continue;
             }
             let _guard = acquire(&child)?;
-            match Install::checked(game, child) {
+            match GameFiles::checked(game, child) {
                 Ok(install) => {
                     if found.replace(install).is_some() {
                         return Err(invalid("multiple installations found, select one folder"));
