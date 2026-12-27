@@ -62,8 +62,9 @@ Ubuntu under WSL uses real drive links, argument recorders for Steam and UMU, an
 with a Windows-style image path.
 
 Run `cargo test --locked --test integration external` for the
-[external observation fixtures](../tests/cases/external.rs). A supervisor starts inert
-copies of the test program and uses pipes to hold each process until it is observed.
+[external observation fixtures](../tests/cases/external.rs). A supervisor starts the test
+program under different names using copies on Windows and hard links on Linux.
+It holds each process open with a pipe until the test observes it.
 After exit the fixture checks for a complete scan without the image. Windows can still
 list a process after its handle signals exit.
 The tests cover wrapper exit, a gap before a late client, failed scans, restored observation

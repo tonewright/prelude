@@ -59,7 +59,12 @@ impl Drop for Image {
 }
 
 fn executable(folder: &Folder, relative: &str) {
-    let path = folder.file(relative, "");
+    let path = folder.0.join(relative);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    // A concurrent fork can inherit a writable copy and make exec fail with ETXTBSY.
+    #[cfg(target_os = "linux")]
+    fs::hard_link(std::env::current_exe().unwrap(), path).unwrap();
+    #[cfg(windows)]
     fs::copy(std::env::current_exe().unwrap(), path).unwrap();
 }
 
