@@ -25,7 +25,8 @@ pub(crate) fn collect(snapshot: &mut Snapshot) -> io::Result<()> {
         std::fs::File::open(dir.join("comm"))?.take(256).read_to_end(&mut name)?;
         let comm = name.strip_suffix(b"\n").unwrap_or(&name);
         if let Ok(text) = std::str::from_utf8(comm) {
-            snapshot.add(text);
+            // Thread labels can be truncated or renamed to match a different executable.
+            snapshot.add_busy(text);
         }
         image.map(|_| ())
     };
@@ -97,6 +98,33 @@ fn record(snapshot: &mut Snapshot, arg: &[u8]) {
 mod tests {
     use super::*;
     use crate::{Activity, Game};
+
+    #[test]
+    fn shortened_thread_names_keep_the_game_busy_without_confirming_a_client() {
+        let game = Game::single("PLProbe0123.exe").unwrap();
+        let mut snapshot = Snapshot::from_names([] as [&str; 0]);
+        snapshot.add_busy("plprobe0123.exe");
+        assert_eq!(snapshot.activity(&game), Activity::Running);
+        assert_eq!(snapshot.activity_for_names(&["PLProbe0123.exe"]), Activity::Running);
+        assert!(!snapshot.for_game(&game).1);
+        let args = b"wine64\0C:\\Bin\\PLProbe0123.exe\0";
+        add_image(&mut snapshot, &args[..], &mut Vec::new()).unwrap();
+        assert!(snapshot.for_game(&game).1);
+        snapshot.add_busy("plprobe0123.exe");
+        assert!(snapshot.for_game(&game).1);
+    }
+
+    #[test]
+    fn a_renamed_wrapper_thread_cannot_confirm_a_short_client_name() {
+        let game = Game::new("Wrap.exe", "Bin/Play.exe").unwrap();
+        let mut snapshot = Snapshot::from_names([] as [&str; 0]);
+        record(&mut snapshot, b"C:\\Wrap.exe");
+        snapshot.add_busy("Play.exe");
+        let mut handoff = crate::Handoff::new();
+        assert_eq!(handoff.observe(&game, &snapshot), Activity::Running);
+        assert!(!handoff.seen_client());
+        assert_eq!(handoff.observe(&game, &Snapshot::from_names(["Other"])), Activity::Unknown);
+    }
 
     #[test]
     fn wine_name_and_guest_path_match_but_unrelated_arguments_do_not() {

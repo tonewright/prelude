@@ -39,6 +39,8 @@ Use external startup when overrides or sandbox mappings give Steam a different v
 
 - `Prefix::open` requires an existing prefix with `dosdevices/c:` pointing to `drive_c`.
   Reopen it after changing mappings. Supply the guest user explicitly.
+- `Target::validate()` and launch preparation recheck the selected prefix and require
+  guest mappings for both the starter and the client. A single executable is checked once.
 - `guest` picks the most specific mapped directory, then the lowest drive letter on ties.
   `host` resolves the reverse path. Both require existing paths with exact host case.
   Never assume a `Z:` drive.
@@ -46,8 +48,11 @@ Use external startup when overrides or sandbox mappings give Steam a different v
   arguments. The runner controls downloads and prefix changes.
 - Process scans read visible entries for the current user under `/proc`. Prelude checks `comm`,
   the first argument's executable name and the guest argument for `wine`, `wine64` and their preloaders.
-  It skips empty command lines. Non-UTF-8 names cannot match. A required argument truncated at
-  32 KiB makes the scan incomplete. Sandboxes and renamed clients can hide a game.
+  A matching `comm` keeps the game busy. Only a full executable argument can confirm a client.
+  If a runner exposes the client solely through `comm`, an empty scan after exit leaves the
+  handoff unresolved. Empty command lines are skipped. Non-UTF-8 names cannot match.
+  A required argument truncated at 32 KiB makes the scan incomplete. Sandboxes and
+  renamed clients can hide a game.
 
 ## What the tests cover
 
@@ -55,6 +60,18 @@ Windows tests use copied programs to check directories, arguments, child environ
 handles, process scans and direct termination. They also check launcher records and Steam arguments.
 Ubuntu under WSL uses real drive links, argument recorders for Steam and UMU, and a native process
 with a Windows-style image path.
+
+Run `cargo test --locked --test integration external` for the
+[external observation fixtures](../tests/cases/external.rs). A supervisor starts the test
+program under different names using copies on Windows and hard links on Linux.
+It holds each process open with a pipe until the test observes it.
+After exit the fixture checks for a complete scan without the image. Windows can still
+list a process after its handle signals exit.
+The tests cover wrapper exit, a gap before a late client, failed scans, restored observation
+and a single executable. On Linux the wrapper's shortened name matches the client's name.
+The [Steam fixture](../tests/cases/proton.rs) checks two app IDs and two disposable
+prefixes for the same installation, including a swapped prefix and a changed mapping.
+It prepares commands without starting Steam or Proton.
 
 ## Before claiming live compatibility
 

@@ -70,7 +70,14 @@ fn main() -> std::io::Result<()> {
 ```
 
 Keep each `Candidate` with its picker row. Compare `candidate.library()` with the canonical path
-of the selected library. Several records may refer to the same folder.
+of the selected library. Several records may refer to the same folder. Retain the selected
+candidate, route and target together. On Linux, compare the selected prefix and drive
+mappings even when two candidates share the same installation. A process name cannot
+identify the prefix or verify that the directory has stayed the same.
+
+If you [search subfolders](BOUNDARIES.md#search-one-level-below-a-store-record), check
+`candidate.is_nested()` before offering a Steam launch. Nested matches are for inspection.
+Steam takes only an app ID, so `prepare()` refuses to dispatch a nested match.
 
 ## Use a different Proton build
 
@@ -103,8 +110,9 @@ The manager chooses the guest user for `roaming(user)` and `local(user)`.
 
 ## When another tool already owns startup
 
-For a quick check, share one fresh snapshot across all games. An existing monitor can supply a
-complete list with `Snapshot::from_names` or report failure with `Snapshot::failed`.
+Share one fresh snapshot across games. Use `Snapshot::from_names` only with a complete
+survey of full image basenames. If your monitor only has shortened names or an incomplete
+survey, use `Snapshot::failed` or capture a fresh snapshot with Prelude.
 
 ```rust
 use prelude_launch::{Activity, Snapshot};
@@ -125,10 +133,15 @@ use prelude_launch::{Activity, Game, Handoff, Snapshot};
 fn main() -> std::io::Result<()> {
     let game = Game::new("Start.exe", "bin/Client.exe")?;
     let mut launch = Handoff::new();
+    let wrapper = Snapshot::from_names(["Start.exe"]);
+    assert_eq!(launch.observe(&game, &wrapper), Activity::Running);
+    assert!(!launch.seen_client());
+
     let empty = Snapshot::from_names([] as [&str; 0]);
     assert_eq!(launch.observe(&game, &empty), Activity::Unknown);
     let running = Snapshot::from_names(["Client.exe"]);
     assert_eq!(launch.observe(&game, &running), Activity::Running);
+    assert!(launch.seen_client());
 
     let mut resumed = Handoff::resume(launch.seen_client());
     assert_eq!(resumed.observe(&game, &empty), Activity::Idle);

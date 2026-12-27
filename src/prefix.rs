@@ -5,7 +5,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::{game::component, invalid};
+use crate::{paths::component, invalid};
 
 /// A drive-absolute path interpreted by the Windows application.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -85,20 +85,32 @@ impl Prefix {
     /// Convert an existing host path using its most specific mapped directory.
     pub fn guest(&self, host: impl AsRef<Path>) -> io::Result<GuestPath> {
         let path = host.as_ref().canonicalize()?;
+        let (letter, parts) = self.mapping(&path)?;
+        let mut out = format!("{letter}:\\");
+        for (i, part) in parts.enumerate() {
+            if i != 0 {
+                out.push('\\');
+            }
+            out.push_str(part?);
+        }
+        Ok(GuestPath(out))
+    }
+
+    pub(crate) fn check_guest(&self, canonical: &Path) -> io::Result<()> {
+        let (_, mut parts) = self.mapping(canonical)?;
+        parts.try_for_each(|part| part.map(|_| ()))
+    }
+
+    fn mapping<'a>(&self, path: &'a Path) -> io::Result<(char, impl Iterator<Item = io::Result<&'a str>>)> {
         let (letter, root) = self.drives.iter().rev()
             .filter(|(_, dir)| path.starts_with(dir))
             .max_by_key(|(_, dir)| dir.components().count())
             .ok_or_else(|| invalid("path is outside all guest drives"))?;
-        let mut out = format!("{letter}:\\");
-        for (i, part) in path.strip_prefix(root).unwrap().iter().enumerate() {
-            let text = part.to_str().filter(|s| component(s))
-                .ok_or_else(|| invalid("host path cannot be represented in Windows"))?;
-            if i != 0 {
-                out.push('\\');
-            }
-            out.push_str(text);
-        }
-        Ok(GuestPath(out))
+        let parts = path.strip_prefix(root).unwrap().iter().map(|part| {
+            part.to_str().filter(|s| component(s))
+                .ok_or_else(|| invalid("host path cannot be represented in Windows"))
+        });
+        Ok((*letter, parts))
     }
 
     /// Resolve an existing guest path with exact host case. Refuse escaping symlinks.

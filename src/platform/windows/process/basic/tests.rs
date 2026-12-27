@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
-use crate::{Activity, windows::{query, tool_help, with_fallback}};
+use super::super::{query, tool_help, with_fallback};
+use crate::Activity;
 
 fn fixture() -> Vec<u64> {
     let mut buffer = vec![0; 14];

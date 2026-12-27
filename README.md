@@ -33,6 +33,9 @@ cargo run --locked --example discover -- Start.exe Bin/Client.exe 12345
 ```
 
 If nothing matches, check the reported errors. For a known folder, use `Game::at`.
+Steam and Epic check the recorded folder by default. To include a game inside a launcher
+folder, [opt in to one-level discovery](docs/BOUNDARIES.md#search-one-level-below-a-store-record).
+
 The discovery and play examples stop before inspecting game files if activity is unknown
 or a matching process is running.
 
@@ -42,8 +45,11 @@ Add this Git dependency to your app's `Cargo.toml`. Prelude is not on crates.io.
 
 ```toml
 [dependencies]
-prelude-launch = { git = "https://github.com/tonewright/prelude", rev = "e6a5991fd9001a8020ce5d765a51260fae3f132b" }
+prelude-launch = { git = "https://github.com/tonewright/prelude" }
 ```
+
+Commit your application's `Cargo.lock` or pin a tested Git commit with `rev`.
+For a local checkout beside your project, use `prelude-launch = { path = "../prelude" }`.
 
 If you already use [Backline](https://github.com/tonewright/backline), import
 `backline_deploy::prelude` instead. This keeps both libraries on the same Rust types.

@@ -28,10 +28,12 @@ fn native_start_preserves_directory_and_detects_a_real_child() {
     let request = Launch::windows(game.at(&dir.0).unwrap())
         .entry(prelude_launch::Entry::Client)
         .arg("--ignored").arg("--exact").arg("native::child_process")
-        .arg("--skip").arg("two words ü").bind("dispatch-id".into());
+        .arg("--skip").arg("two words ü").bind_tagged("dispatch-id".into(), "attempt-only".into());
     assert_eq!(request.binding(), "dispatch-id");
     let mut session = request.start().unwrap();
     assert_eq!(session.binding(), Some("dispatch-id"));
+    assert_eq!(session.binding_tag(), Some("attempt-only"));
+    assert!(!format!("{session:?}").contains("attempt-only"));
     assert_eq!(session.target().install().root(), dir.0.canonicalize().unwrap());
     assert!(!format!("{session:?}").contains("dispatch-id"));
     assert!(session.wait_dispatcher().unwrap().success());
@@ -39,6 +41,7 @@ fn native_start_preserves_directory_and_detects_a_real_child() {
     assert_eq!(fs::read_to_string(dir.0.join("bin/ready")).unwrap(), session.dispatcher_id().to_string());
     let empty = Snapshot::from_names(["Other.exe"]);
     assert_eq!(session.observe(&empty), Activity::Idle);
+    assert!(!session.handoff().seen_client());
     let mut durable = prelude_launch::Handoff::new();
     assert_eq!(durable.observe_session(&mut session, &empty), Activity::Idle);
     assert!(!durable.seen_client());
@@ -134,4 +137,60 @@ fn launcher_environment_keeps_windows_case_insensitive_edit_order() {
     let set = launch.env_remove("Demo_Profile").env("DEMO_PROFILE", "two").prepare().unwrap();
     assert_eq!(set.get_envs().count(), 1);
     assert_eq!(set.get_envs().next().unwrap().1, Some(std::ffi::OsStr::new("two")));
+}
+
+#[test]
+fn duplicate_install_locations_are_rejected_even_with_escaped_keys() {
+    let dir = Folder::new();
+    let epic = dir.file("bad.item", r#"{"InstallLocation":"D:\\A","Install\u004cocation":"D:\\B"}"#);
+    let kuro = dir.file("bad.json", r#"{"path":"D:\\B","path":"D:\\A"}"#);
+    assert!(records::epic(&epic).is_err());
+    assert!(records::kuro(&kuro).is_err());
+    let valid = dir.file("valid.json", r#"{"ignored":{"path":"D:\\B"},"path":"D:\\A"}"#);
+    assert_eq!(records::kuro(&valid).unwrap(), std::path::Path::new(r"D:\A"));
+    let extra = dir.file("extra.json", r#"{"path":"D:\\A"}{}"#);
+    assert!(records::kuro(&extra).is_err());
+}
+
+#[test]
+fn epic_search_and_publisher_leases_cover_the_actual_selection() {
+    use prelude_launch::Search;
+    let dir = Folder::new();
+    let game = Game::single("Game.exe").unwrap();
+    let manifests = dir.0.join("epic");
+    let source = dir.file("epic/game.item", &serde_json::json!({"InstallLocation": dir.0.join("parent")}).to_string());
+    dir.file("kuro/title/channel/kr_starter_game.json", &serde_json::json!({"path":dir.0.join("parent")}).to_string());
+    let first = dir.file("parent/title/Game.exe", "");
+    let root = dir.0.join("parent").canonicalize().unwrap();
+    let child = root.join("title");
+    let scan = || {
+        let mut records = records::Records::default();
+        records.epic_in_with(&game, &manifests, Search::OneLevel);
+        records
+    };
+    let mut exact = records::Records::default();
+    exact.epic_in(&game, &manifests);
+    assert!(exact.games.is_empty() && exact.problems.is_empty());
+    let found = scan();
+    assert_eq!(found.games[0].install.root(), child);
+    assert_eq!(found.games[0].source, source);
+    let deny = |path: &std::path::Path| {
+        if path == child { Err(std::io::ErrorKind::NotFound.into()) } else { Ok(()) }
+    };
+    exact.epic_in_guarded(&game, &manifests, Search::OneLevel, deny);
+    exact.kuro_in_guarded(&game, &dir.0.join("kuro"), deny);
+    assert!(exact.games.is_empty());
+    assert_eq!(exact.problems.len(), 2);
+    let second = dir.file("parent/other/Game.exe", "");
+    let ambiguous = scan();
+    assert!(ambiguous.games.is_empty());
+    assert_eq!(ambiguous.problems.len(), 1);
+    let direct = dir.file("parent/Game.exe", "");
+    assert_eq!(scan().games[0].install.root(), root);
+    for path in [first, second, direct] {
+        fs::remove_file(path).unwrap();
+    }
+    let missing = scan();
+    assert!(missing.games.is_empty());
+    assert_eq!(missing.problems[0].path, source);
 }

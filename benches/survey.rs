@@ -53,6 +53,31 @@ fn main() -> std::io::Result<()> {
     measure("Steam with an app ID", n * 10, || one.discover(&game));
     measure("Steam over 256 manifests", n, || all.discover(&game));
 
+    let folder = apps.join("common/Title256");
+    fs::create_dir(folder.join("bin"))?;
+    fs::write(folder.join("bin/Client.exe"), "")?;
+    let pair = Game::new("App.exe", "bin/Client.exe")?;
+    let survey = one.discover(&pair);
+    let candidate = &survey.games()[0];
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::symlink;
+        let prefix = candidate.prefix_path();
+        fs::create_dir_all(prefix.join("drive_c"))?;
+        fs::create_dir(prefix.join("dosdevices"))?;
+        symlink("../drive_c", prefix.join("dosdevices/c:"))?;
+        symlink(&folder, prefix.join("dosdevices/g:"))?;
+    }
+    let program = root.join("steam.exe");
+    fs::write(&program, "")?;
+    let request = candidate.launch(program)?;
+    measure("Steam prepare, starter and client", n * 10, || request.prepare().unwrap());
+
+    let client = Game::single("Client.exe")?;
+    let nested = one.clone().with_search(prelude_launch::Search::OneLevel);
+    assert!(nested.discover(&client).games()[0].is_nested());
+    measure("Steam ID, one-level lookup", n * 10, || nested.discover(&client));
+
     let mut ids = String::new();
     for id in 1..=256 {
         fs::create_dir_all(apps.join(format!("common/Title{id}")))?;

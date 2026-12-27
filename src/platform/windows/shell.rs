@@ -44,12 +44,12 @@ pub fn roaming() -> io::Result<PathBuf> {
 }
 
 #[derive(Debug)]
-pub(crate) enum Dispatcher {
+pub(crate) enum Process {
     Direct(Child),
     Shell { process: OwnedHandle, id: u32 },
 }
 
-impl Dispatcher {
+impl Process {
     pub(crate) fn id(&self) -> u32 {
         match self {
             Self::Direct(child) => child.id(),
@@ -124,7 +124,7 @@ fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain([0]).collect()
 }
 
-pub(crate) fn start(cmd: &Command, raw: Option<&OsStr>) -> Result<Dispatcher, LaunchError> {
+pub(crate) fn start(cmd: &Command, raw: Option<&OsStr>) -> Result<Process, LaunchError> {
     let parameters = parameters(cmd, raw);
     let file = wide(cmd.get_program());
     let directory = wide(cmd.get_current_dir().unwrap().as_os_str());
@@ -155,7 +155,7 @@ pub(crate) fn start(cmd: &Command, raw: Option<&OsStr>) -> Result<Dispatcher, La
         if id == 0 {
             return Err(LaunchError::Unconfirmed);
         }
-        Ok(Dispatcher::Shell { process, id })
+        Ok(Process::Shell { process, id })
     }
 }
 

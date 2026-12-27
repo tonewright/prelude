@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Transfer client sightings from a live session with `Session::handoff()`.
+- Add opt-in one-level discovery for Steam and Epic. Nested Steam matches support
+  inspection only. Exact store lookups remain the default.
+- Support read guards for exact folders and Windows records. Reject duplicate installation
+  fields and incomplete Proton mappings.
+- Keep Linux thread names as busy signals. A truncated or renamed wrapper thread can
+  no longer confirm a client sighting on its own.
+- Carry a private attempt tag separately from a session's recovery ID.
+- Hold a caller's read lease during Steam and folder discovery. Inspect the requested route,
+  entry, consent and game arguments before dispatch.
 - The discovery and play examples check for an idle game before inspecting files.
 - Discover games in selected folders, Steam libraries and Windows launcher records.
   `Game::single` and `Candidate::library` simplify selection. Discovery skips unrelated files.

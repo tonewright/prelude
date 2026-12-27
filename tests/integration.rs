@@ -5,6 +5,8 @@
 
 #[path = "cases/discovery.rs"]
 mod discovery;
+#[path = "cases/external.rs"]
+mod external;
 #[path = "cases/lifecycle.rs"]
 mod lifecycle;
 #[cfg(target_os = "linux")]
@@ -42,7 +44,7 @@ impl Folder {
         self.file(&format!("steamapps/appmanifest_{id}.acf"),
             &format!(r#""AppState" {{ "appid" "{id}" "installdir" "Play" }}"#));
         let game = prelude_launch::Game::new("Test Prelude.exe", "Test Prelude.exe").unwrap();
-        prelude_launch::Steam::roots([&self.0]).discover(&game).games()[0].clone()
+        prelude_launch::Steam::roots([&self.0]).with_app(id.try_into().unwrap()).discover(&game).games()[0].clone()
     }
 }
 
