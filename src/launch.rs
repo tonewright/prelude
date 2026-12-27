@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use crate::platform::Dispatcher;
-use crate::{Activity, Entry, Game, Install, Prefix, Session, Snapshot, Target};
+use crate::{Activity, Entry, Game, GameFiles, LaunchTarget, Prefix, Session, Snapshot};
 
 mod route;
 
@@ -64,7 +64,7 @@ impl std::error::Error for LaunchError {
 #[must_use = "a launch request does nothing until started"]
 #[derive(Clone)]
 pub struct Launch {
-    target: Target,
+    target: LaunchTarget,
     route: Route,
     entry: Entry,
     args: Vec<OsString>,
@@ -118,7 +118,7 @@ impl BoundLaunch {
 
 impl Launch {
     /// Inspect the installation and environment before authorizing this request.
-    pub fn target(&self) -> &Target {
+    pub fn target(&self) -> &LaunchTarget {
         &self.target
     }
 
@@ -162,23 +162,23 @@ impl Launch {
     }
 
     /// Start a selected installation directly on Windows.
-    pub fn windows(install: Install) -> Self {
-        Self::new(Target::windows(install), Route::Windows)
+    pub fn windows(files: GameFiles) -> Self {
+        Self::new(LaunchTarget::windows(files), Route::Windows)
     }
 
     /// Start a selected installation in an existing prefix through UMU on Linux.
-    pub fn umu(install: Install, prefix: Prefix, runner: Umu) -> Self {
-        Self::new(Target::proton(install, prefix), Route::Umu(runner))
+    pub fn umu(files: GameFiles, prefix: Prefix, runner: Umu) -> Self {
+        Self::new(LaunchTarget::proton(files, prefix), Route::Umu(runner))
     }
 
     /// Start a trusted launcher with its own command format. Pass every argument with [Self::arg].
     /// The caller must bind the launcher's selection to this target. Prelude cannot verify a private protocol.
-    pub fn via(target: Target, program: impl Into<PathBuf>) -> Self {
+    pub fn via(target: LaunchTarget, program: impl Into<PathBuf>) -> Self {
         Self::new(target, Route::Launcher { program: program.into() })
     }
 
     /// Choose a target and a route. The default executable is the starter.
-    pub fn new(target: Target, route: Route) -> Self {
+    pub fn new(target: LaunchTarget, route: Route) -> Self {
         Self {
             target, route, entry: Entry::Starter,
             args: Vec::new(), environment: Vec::new(), directory: None,

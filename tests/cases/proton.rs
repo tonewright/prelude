@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::Folder;
-use prelude_launch::{Activity, Entry, Game, GuestPath, Launch, LaunchError, Prefix, Route, Snapshot, Target, Umu};
+use prelude_launch::{Activity, Entry, Game, GuestPath, Launch, LaunchError, LaunchTarget, Prefix, Route, Snapshot, Umu};
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
@@ -174,7 +174,7 @@ fn steam_refuses_a_different_prefix_even_when_both_map_the_installation() {
     let dir = Folder::new();
     let candidate = dir.steam(72);
     prefix(&dir, "steamapps/compatdata/72/pfx");
-    let target = Target::proton(candidate.install().clone(), prefix(&dir, "alternate"));
+    let target = LaunchTarget::proton(candidate.install().clone(), prefix(&dir, "alternate"));
     let program = script(&dir, "steam", "exit 1");
     let route = Route::Steam { program, candidate };
     let request = Launch::new(target, route);
@@ -199,7 +199,7 @@ fn shared_image_names_cannot_confirm_the_client_handoff() {
     dir.file("bin/play 39.EXE", "");
     dir.file("runner/proton", "");
     let game = Game::new("Play 39.exe", "bin/play 39.EXE").unwrap().with_image("Other39.exe").unwrap();
-    let target = Target::proton(game.at(&dir.0).unwrap(), prefix(&dir, "pfx"));
+    let target = LaunchTarget::proton(game.at(&dir.0).unwrap(), prefix(&dir, "pfx"));
     let umu = Umu::new(script(&dir, "umu", "exit 0"), dir.0.join("runner"));
     let mut session = Launch::new(target, Route::Umu(umu)).start().unwrap();
     assert!(session.wait_dispatcher().unwrap().success());
@@ -213,7 +213,7 @@ fn a_launcher_gets_only_its_own_arguments_and_child_variables() {
     let game = Game::single("My Game 981.exe").unwrap();
     dir.file("My Game 981.exe", "");
     let env = prefix(&dir, "My Prefix");
-    let target = Target::proton(game.at(&dir.0).unwrap(), env.clone());
+    let target = LaunchTarget::proton(game.at(&dir.0).unwrap(), env.clone());
     let manager = script(&dir, "Own Launcher", r#"printf "%s\n" "$PWD" "$Demo_Profile" "${DEMO_PROFILE-unset}" "$@" > "$0.args""#);
     let prior = std::env::var_os("Demo_Profile");
     let outside = Folder::new();

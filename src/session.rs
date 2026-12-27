@@ -6,20 +6,20 @@ use std::process::ExitStatus;
 
 use crate::launch::Binding;
 use crate::platform::{Dispatcher, DispatcherState};
-use crate::{Activity, Game, Handoff, Snapshot, Target};
+use crate::{Activity, Game, Handoff, LaunchTarget, Snapshot};
 
 /// A dispatch and its observed handoff. Dropping the receipt never stops the game.
 #[must_use = "keep the session to track the handoff and reap the dispatcher"]
 #[derive(Debug)]
 pub struct Session {
     dispatcher: Dispatcher,
-    target: Target,
+    target: LaunchTarget,
     handoff: Handoff,
     binding: Option<Binding>,
 }
 
 impl Session {
-    pub(crate) fn new(dispatcher: Dispatcher, target: Target, binding: Option<Binding>) -> Self {
+    pub(crate) fn new(dispatcher: Dispatcher, target: LaunchTarget, binding: Option<Binding>) -> Self {
         Self { dispatcher, target, binding, handoff: Handoff::new() }
     }
 
@@ -34,7 +34,7 @@ impl Session {
     }
 
     /// The installation and environment selected at dispatch, available without filesystem reads.
-    pub fn target(&self) -> &Target {
+    pub fn target(&self) -> &LaunchTarget {
         &self.target
     }
 

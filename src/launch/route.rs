@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::{Launch, LaunchError};
-use crate::{Candidate, Entry, Prefix, Target, invalid};
+use crate::{Candidate, Entry, LaunchTarget, Prefix, invalid};
 use LaunchError::{Invalid, Unsupported};
 
 /// A caller-selected UMU installation and Proton distribution.
@@ -66,7 +66,7 @@ pub enum Route {
 impl Candidate {
     /// Build a Steam request using the default prefix on Linux. Preparation refuses nested matches.
     pub fn launch(&self, program: impl Into<PathBuf>) -> io::Result<Launch> {
-        let target = if cfg!(windows) { Target::windows(self.install().clone()) } else { self.proton()? };
+        let target = if cfg!(windows) { LaunchTarget::windows(self.install().clone()) } else { self.proton()? };
         let route = Route::Steam { program: program.into(), candidate: self.clone() };
         Ok(Launch::new(target, route))
     }

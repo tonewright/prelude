@@ -5,7 +5,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::{Located, Problem, Search, manifest, missing_layout};
-use crate::{Game, Install, paths::component, platform::registry};
+use crate::{Game, GameFiles, paths::component, platform::registry};
 
 /// Look up a validated absolute installation path recorded by HoYoPlay for a publisher and title.
 pub fn hoyoplay(publisher: &str, id: &str) -> io::Result<Option<PathBuf>> {
@@ -65,7 +65,7 @@ pub struct Match {
     /// Epic or KRLauncher file.
     pub source: PathBuf,
     /// Folder containing both expected executables.
-    pub install: Install,
+    pub install: GameFiles,
 }
 
 /// Results retain separate records even if two launchers point to the same folder.

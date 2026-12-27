@@ -3,7 +3,7 @@
 ## Before launch
 
 - Let the user select trusted installations, programs and prefixes. Treat store records as hints.
-  A canonical path identifies a location. Anyone with write access could replace the executable.
+  `GameFiles` records a checked layout. Anyone with write access can still replace an executable.
 - Keep adapters in trusted code. Verify that each profile selects the intended game. Never take
   arbitrary commands, paths or environment settings from remote messages or untrusted profiles.
 - Pass arguments separately and validate them against the receiving program's rules. Reserve raw

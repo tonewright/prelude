@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::Folder;
-use prelude_launch::{Activity, Game, Launch, LaunchError, Route, Snapshot, Target};
+use prelude_launch::{Activity, Game, Launch, LaunchError, LaunchTarget, Route, Snapshot};
 use std::io;
 
 #[test]
@@ -24,7 +24,7 @@ fn active_and_unknown_are_distinct_from_idle() {
 fn external_targets_remain_observable_without_a_spawn_fallback() {
     let dir = Folder::new();
     let candidate = dir.steam(1);
-    let req = Launch::new(Target::windows(candidate.install().clone()), Route::External);
+    let req = Launch::new(LaunchTarget::windows(candidate.install().clone()), Route::External);
     assert!(matches!(req.prepare(), Err(LaunchError::Unsupported(_))));
 }
 
@@ -36,9 +36,9 @@ fn cannot_issue_a_steam_request_for_a_different_installation() {
     let other = two.steam(9);
     let program = one.file("Steam.exe", "");
     #[cfg(windows)]
-    let target = Target::windows(other.install().clone());
+    let target = LaunchTarget::windows(other.install().clone());
     #[cfg(target_os = "linux")]
-    let target = Target::proton(other.install().clone(), super::proton::prefix(&two, "pfx"));
+    let target = LaunchTarget::proton(other.install().clone(), super::proton::prefix(&two, "pfx"));
     let req = Launch::new(target, Route::Steam { program, candidate });
     assert!(matches!(req.prepare(), Err(LaunchError::Invalid(_))));
 }

@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use super::{Located, Problem, Search, manifest, vdf};
-use crate::{Game, Install, Prefix, Target, malformed, paths::component};
+use crate::{Game, GameFiles, LaunchTarget, Prefix, malformed, paths::component};
 
 /// Steam client roots and optional restrictions on title IDs.
 #[derive(Clone, Debug, Default)]
@@ -21,7 +21,7 @@ pub struct Steam {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     app: NonZeroU32,
-    install: Install,
+    install: GameFiles,
     library: PathBuf,
     nested: bool,
 }
@@ -33,7 +33,7 @@ impl Candidate {
     }
 
     /// The validated files. Multiple candidates may share an installation.
-    pub fn install(&self) -> &Install {
+    pub fn install(&self) -> &GameFiles {
         &self.install
     }
 
@@ -52,7 +52,7 @@ impl Candidate {
         self.library.join("steamapps/compatdata").join(self.app.to_string()).join("pfx")
     }
 
-    pub(crate) fn verify(&self, target: &Target) -> io::Result<()> {
+    pub(crate) fn verify(&self, target: &LaunchTarget) -> io::Result<()> {
         if self.install != *target.install() {
             return Err(crate::invalid("Steam candidate belongs to a different target"));
         }
@@ -70,8 +70,8 @@ impl Candidate {
     }
 
     /// Select this candidate with its existing default prefix.
-    pub fn proton(&self) -> io::Result<Target> {
-        Ok(Target::proton(self.install.clone(), Prefix::open(self.prefix_path())?))
+    pub fn proton(&self) -> io::Result<LaunchTarget> {
+        Ok(LaunchTarget::proton(self.install.clone(), Prefix::open(self.prefix_path())?))
     }
 }
 

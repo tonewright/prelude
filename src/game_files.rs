@@ -6,14 +6,14 @@ use std::path::{Path, PathBuf};
 
 use crate::{Entry, Game, Prefix, invalid};
 
-/// A validated host folder. The same files may be used in several environments.
+/// A canonical game folder and the executable layout checked at discovery. Revalidate before use.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Install {
+pub struct GameFiles {
     root: PathBuf,
     game: Game,
 }
 
-impl Install {
+impl GameFiles {
     pub(crate) fn checked(game: &Game, root: PathBuf) -> io::Result<Self> {
         Self::check_files(game, &root, None)?;
         Ok(Self { root, game: game.clone() })
@@ -58,20 +58,20 @@ impl Install {
 
 /// A selected installation and its execution environment.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Target {
-    install: Install,
+pub struct LaunchTarget {
+    files: GameFiles,
     prefix: Option<Prefix>,
 }
 
-impl Target {
+impl LaunchTarget {
     /// A native Windows installation.
-    pub fn windows(install: Install) -> Self {
-        Self { install, prefix: None }
+    pub fn windows(files: GameFiles) -> Self {
+        Self { files, prefix: None }
     }
 
-    /// An installation seen through an existing Proton prefix.
-    pub fn proton(install: Install, prefix: Prefix) -> Self {
-        Self { install, prefix: Some(prefix) }
+    /// Game files seen through an existing Proton prefix.
+    pub fn proton(files: GameFiles, prefix: Prefix) -> Self {
+        Self { files, prefix: Some(prefix) }
     }
 
     /// Recheck both executables, prefix mappings and guest visibility before dispatch.
@@ -80,12 +80,12 @@ impl Target {
             && &Prefix::open(prefix.root())? != prefix {
             return Err(invalid("prefix mappings changed, select the target again"));
         }
-        Install::check_files(self.install.game(), self.install.root(), self.prefix())
+        GameFiles::check_files(self.files.game(), self.files.root(), self.prefix())
     }
 
     /// Files shared by every route to this installation.
-    pub fn install(&self) -> &Install {
-        &self.install
+    pub fn install(&self) -> &GameFiles {
+        &self.files
     }
 
     /// The selected prefix, absent on native Windows.
