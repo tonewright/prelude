@@ -7,6 +7,8 @@ use std::io;
 #[cfg(target_pointer_width = "64")]
 use std::sync::OnceLock;
 
+#[cfg(target_pointer_width = "64")]
+use windows_sys::Win32::Foundation::NTSTATUS;
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_NO_MORE_FILES, INVALID_HANDLE_VALUE,
 };
@@ -42,7 +44,7 @@ fn with_fallback(
 }
 
 #[cfg(target_pointer_width = "64")]
-type Query = unsafe extern "system" fn(u32, *mut std::ffi::c_void, u32, *mut u32) -> i32;
+type Query = unsafe extern "system" fn(u32, *mut std::ffi::c_void, u32, *mut u32) -> NTSTATUS;
 
 #[cfg(target_pointer_width = "64")]
 fn query() -> Option<Query> {
@@ -62,13 +64,13 @@ fn query() -> Option<Query> {
 }
 
 #[cfg(target_pointer_width = "64")]
-fn basic_query(query: Query, buffer: &mut [u64]) -> (u32, usize) {
+fn basic_query(query: Query, buffer: &mut [u64]) -> (NTSTATUS, usize) {
     let mut used = 0;
     let size = u32::try_from(size_of_val(buffer)).expect("bounded process buffer");
     const SYSTEM_BASIC_PROCESS_INFORMATION: u32 = 252;
     // SAFETY: exclusive aligned storage covers size bytes. The kernel writes the result length to used.
     let status = unsafe { query(SYSTEM_BASIC_PROCESS_INFORMATION, buffer.as_mut_ptr().cast(), size, &mut used) };
-    (status as u32, used as usize)
+    (status, used as usize)
 }
 
 fn tool_help(out: &mut Snapshot) -> io::Result<()> {

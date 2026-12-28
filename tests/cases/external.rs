@@ -36,10 +36,12 @@ impl Image {
     }
 
     fn finish(mut self, game: &Game) -> Snapshot {
+        const MAX_EXIT_POLLS: usize = 64;
+
         assert!(self.0.wait().unwrap().success());
         drop(self);
         // Windows may still list the image after the process handle signals exit.
-        for _ in 0..64 {
+        for _ in 0..MAX_EXIT_POLLS {
             let snapshot = Snapshot::capture();
             assert!(snapshot.problem().is_none(), "{:?}", snapshot.problem());
             match snapshot.activity(game) {

@@ -5,13 +5,13 @@
 | [Readme](README.md) | Add the library, find game files and track a launch |
 | [Boundaries](docs/BOUNDARIES.md) | Guarded discovery, route review and session identity |
 | [Integrations](docs/INTEGRATIONS.md) | Launch from an existing manager or add a new launcher command |
-| [Compatibility](docs/COMPATIBILITY.md) | Platform contracts, process fixtures and acceptance checks |
+| [Compatibility](docs/COMPATIBILITY.md) | Platform limits, process fixtures and acceptance checks |
 | [Cost](docs/COST.md) | Windows and WSL benchmarks for discovery, preparation and observation |
 | [Security](SECURITY.md) | Trusted input and reporting |
 | [Changes](CHANGELOG.md) | Release notes and migration from earlier Git revisions |
 | [Contributing](CONTRIBUTING.md) | Verification and commits |
 | [Repository guide](CLAUDE.md) | Rules for changes |
-| [Agent entry](AGENTS.md) | Guide pointer |
+| [Agent entry](AGENTS.md) | Repository guide and numeric literals |
 
 ## Design decisions
 
