@@ -7,9 +7,16 @@ use std::path::Path;
 
 use crate::{Snapshot, malformed};
 
+// A process can exit between listing its PID and reading its files.
+const ESRCH: i32 = 3;
+const READ_CHUNK_BYTES: usize = 512;
+const MAX_CMDLINE_BYTES: usize = 32 * 1024;
+// Bound the thread label read separately from the executable arguments.
+const MAX_COMM_BYTES: u64 = 256;
+
 pub(crate) fn collect(snapshot: &mut Snapshot) -> io::Result<()> {
     let owner = std::fs::metadata("/proc/self")?.uid();
-    let mut args = Vec::with_capacity(512);
+    let mut args = Vec::with_capacity(READ_CHUNK_BYTES);
     let mut name = Vec::with_capacity(32);
     let mut process = |snapshot: &mut Snapshot, dir: &Path| -> io::Result<()> {
         if dir.metadata()?.uid() != owner {
@@ -22,7 +29,7 @@ pub(crate) fn collect(snapshot: &mut Snapshot) -> io::Result<()> {
             return Ok(());
         }
         name.clear();
-        std::fs::File::open(dir.join("comm"))?.take(256).read_to_end(&mut name)?;
+        std::fs::File::open(dir.join("comm"))?.take(MAX_COMM_BYTES).read_to_end(&mut name)?;
         let comm = name.strip_suffix(b"\n").unwrap_or(&name);
         if let Ok(text) = std::str::from_utf8(comm) {
             // Thread labels can be truncated or renamed to match a different executable.
@@ -37,7 +44,7 @@ pub(crate) fn collect(snapshot: &mut Snapshot) -> io::Result<()> {
             continue;
         }
         if let Err(e) = process(snapshot, &entry.path())
-            && e.kind() != io::ErrorKind::NotFound && e.raw_os_error() != Some(3) {
+            && e.kind() != io::ErrorKind::NotFound && e.raw_os_error() != Some(ESRCH) {
             result = Err(e);
         }
     }
@@ -46,14 +53,15 @@ pub(crate) fn collect(snapshot: &mut Snapshot) -> io::Result<()> {
 
 fn add_image(snapshot: &mut Snapshot, mut input: impl Read, arg: &mut Vec<u8>) -> io::Result<bool> {
     let mut loader = false;
-    let mut block = [0; 512];
-    let mut remaining: usize = 32768;
+    let mut block = [0; READ_CHUNK_BYTES];
+    let mut remaining = MAX_CMDLINE_BYTES;
     arg.clear();
     loop {
         if remaining == 0 {
             return Err(malformed("process image exceeds the command line limit"));
         }
-        let count = input.read(&mut block[..remaining.min(512)])?;
+        let chunk = remaining.min(block.len());
+        let count = input.read(&mut block[..chunk])?;
         if count == 0 {
             if !arg.is_empty() {
                 record(snapshot, arg);
@@ -145,12 +153,14 @@ mod tests {
         let mut snapshot = Snapshot::from_names(["other"]);
         let mut arg = Vec::new();
         let mut long = b"wine\0".to_vec();
-        long.resize(32768, b'a');
+        long.resize(MAX_CMDLINE_BYTES, b'a');
         assert!(add_image(&mut snapshot, &long[..], &mut arg).is_err());
-        long.splice(510..510, *b"/Title.exe\0");
+        // Split the executable name across two reads and leave the long tail unread.
+        let start = READ_CHUNK_BYTES - 2;
+        long.splice(start..start, *b"/Title.exe\0");
         let mut input = long.as_slice();
         assert!(add_image(&mut snapshot, &mut input, &mut arg).unwrap());
-        assert!(input.len() > 30000);
+        assert!(long.len() - input.len() <= 2 * READ_CHUNK_BYTES);
         let game = Game::new("Title.exe", "Title.exe").unwrap();
         assert_eq!(snapshot.activity(&game), Activity::Running);
         assert!(!add_image(&mut snapshot, io::empty(), &mut arg).unwrap());

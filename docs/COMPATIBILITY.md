@@ -8,6 +8,7 @@ Direct launches start the wrapper in the game root or an explicitly selected cli
 directory. Use `arg` for literal arguments or `windows_raw` for a trusted command tail. They are
 mutually exclusive. Direct launch removes `__COMPAT_LAYER` from the child environment only.
 `roaming()` follows the current user's redirected application data folder.
+Prelude reads registry paths into a buffer of 32,768 UTF-16 code units including the terminating NUL.
 
 Error 740 returns `LaunchError::ElevationRequired`. On trusted direct launches, `windows_consent()`
 lets the shell ask for consent after that error. The shell inherits the caller's environment and
@@ -48,11 +49,12 @@ Use external startup when overrides or sandbox mappings give Steam a different v
   arguments. The runner controls downloads and prefix changes.
 - Process scans read visible entries for the current user under `/proc`. Prelude checks `comm`,
   the first argument's executable name and the guest argument for `wine`, `wine64` and their preloaders.
-  A matching `comm` keeps the game busy. Only a full executable argument can confirm a client.
+  Prelude reads up to 256 bytes of `comm` and 32 KiB of `cmdline`. A matching `comm` keeps the game
+  busy. Only a full executable argument can confirm a client.
   If a runner exposes the client solely through `comm`, an empty scan after exit leaves the
   handoff unresolved. Empty command lines are skipped. Non-UTF-8 names cannot match.
-  A required argument truncated at 32 KiB makes the scan incomplete. Sandboxes and
-  renamed clients can hide a game.
+  If the command line limit cuts off a required argument, the scan is incomplete.
+  Sandboxes and renamed clients can hide a game.
 
 ## What the tests cover
 

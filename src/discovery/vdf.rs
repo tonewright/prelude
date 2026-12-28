@@ -5,6 +5,9 @@ use std::io;
 
 use crate::malformed;
 
+const MAX_FIELDS: usize = 65_536;
+const MAX_DEPTH: u8 = 32;
+
 pub(super) enum Value {
     Text(String),
     Object(Entries),
@@ -21,7 +24,7 @@ pub(super) fn get<'a>(entries: &'a Entries, key: &str) -> io::Result<&'a str> {
 }
 
 pub(super) fn parse(text: &str, root: &str) -> io::Result<Entries> {
-    let mut input = Parser { tail: text.trim_start_matches('\u{feff}'), left: 65536 };
+    let mut input = Parser { tail: text.trim_start_matches('\u{feff}'), left: MAX_FIELDS };
     if !input.quoted()?.eq_ignore_ascii_case(root) {
         return Err(malformed("unexpected manifest root"));
     }
@@ -75,7 +78,7 @@ impl Parser<'_> {
     }
 
     fn object(&mut self, depth: u8) -> io::Result<Entries> {
-        if depth > 32 || !self.skip().starts_with('{') {
+        if depth > MAX_DEPTH || !self.skip().starts_with('{') {
             return Err(malformed("invalid manifest object or depth"));
         }
         self.tail = &self.tail[1..];
@@ -112,6 +115,11 @@ mod tests {
         for bad in [r#""r" { "a" "1"#, r#""r" {} {}"#, r#""r" { "#] {
             assert!(parse(bad, "r").is_err());
         }
-        assert!(parse(&format!("\"r\" {{ {} {}", "\"k\" {".repeat(34), "}".repeat(35)), "r").is_err());
+        let nested = |depth: usize| {
+            format!("\"r\" {{ {} {}", "\"k\" {".repeat(depth), "}".repeat(depth + 1))
+        };
+        let limit = usize::from(MAX_DEPTH);
+        assert!(parse(&nested(limit), "r").is_ok());
+        assert!(parse(&nested(limit + 1), "r").is_err());
     }
 }

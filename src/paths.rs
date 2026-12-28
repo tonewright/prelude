@@ -18,6 +18,7 @@ pub(crate) fn component(s: &str) -> bool {
     let port = stem.split_at_checked(3).and_then(|(name, number)| {
         (name.eq_ignore_ascii_case("COM") || name.eq_ignore_ascii_case("LPT")).then_some(number)
     });
+    // Windows also treats superscript 1, 2 and 3 as digits in COM and LPT device names.
     !matches!(port, Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
 }
 
