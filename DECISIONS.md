@@ -11,7 +11,7 @@
 | [Changes](CHANGELOG.md) | Release notes and migration from earlier Git revisions |
 | [Contributing](CONTRIBUTING.md) | Verification and commits |
 | [Repository guide](CLAUDE.md) | Rules for changes |
-| [Agent entry](AGENTS.md) | Guide pointer |
+| [Agent entry](AGENTS.md) | Repository guide and numeric literals |
 
 ## Design decisions
 
