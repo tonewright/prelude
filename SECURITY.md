@@ -22,3 +22,5 @@ resolve it before retrying.
 Use **Security → Report a vulnerability** on GitHub. If unavailable, ask the maintainer for
 a private contact without posting details in an issue.
 Include the revision, platform and a minimal example without personal paths or credentials.
+
+See [Tonewright’s reporting instructions](https://github.com/tonewright/.github/blob/main/SECURITY.md) for private contact options.
